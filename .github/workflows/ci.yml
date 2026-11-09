@@ -1,0 +1,69 @@
+name: AegisOps Release & Manual Verification
+
+# Strictly trigger only on manual request or release tags to protect EC2 inner loop
+on:
+  workflow_dispatch:
+    inputs:
+      test_scope:
+        description: 'Scope of tests to run'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - scanner-engine
+          - web
+          - worker
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Typecheck shared packages
+        run: |
+          npm run typecheck --workspace=packages/db
+          npm run typecheck --workspace=packages/scanner-engine
+
+      - name: Run scanner engine unit tests
+        run: npm test --workspace=packages/scanner-engine
+
+  docker-build-verification:
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Web Image (Verification)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/Dockerfile.web
+          push: false
+          tags: aegisops/web:test
+
+      - name: Build Worker Image with Gitleaks (Verification)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/Dockerfile.worker
+          push: false
+          tags: aegisops/worker:test

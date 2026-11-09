@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 222 47% 7%; /* #0B0F19 */
+    --foreground: 210 40% 98%; /* #F8FAFC */
+    --card: 217 33% 11%;      /* #111827 */
+    --card-foreground: 210 40% 98%;
+    --popover: 215 28% 17%;   /* #1E293B */
+    --popover-foreground: 210 40% 98%;
+    --primary: 239 84% 67%;   /* #6366F1 */
+    --primary-foreground: 210 40% 98%;
+    --secondary: 215 28% 17%;
+    --secondary-foreground: 215 20% 65%;
+    --muted: 215 28% 17%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 217 19% 27%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 84% 60%; /* #EF4444 */
+    --destructive-foreground: 210 40% 98%;
+    --border: 215 28% 17%;    /* #1E293B */
+    --input: 215 28% 17%;
+    --ring: 239 84% 67%;
+    --radius: 0.25rem;
+  }
+
+  body {
+    background-color: #0B0F19;
+    color: #F8FAFC;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Developer-first high-density scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B0F19;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Telemetry Glowing State Utilities */
+.glow-critical {
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+}
+
+.glow-high {
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.8);
+}
+
+.glow-medium {
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+}
+
+.glow-low {
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+}
+
+.glow-primary {
+  box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+}
+
+/* 1px Engineered Micro-borders */
+.micro-border {
+  border: 1px solid #1E293B;
+}
+
+.micro-border-strong {
+  border: 1px solid #334155;
+}

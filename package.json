@@ -1,0 +1,36 @@
+{
+  "name": "aegis-ops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-Source DevSecOps Orchestration & Unified Vulnerability Management Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:worker": "npm run dev --workspace=apps/worker",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "db:generate": "npm run generate --workspace=packages/db",
+    "db:migrate": "npm run migrate --workspace=packages/db",
+    "db:studio": "npm run studio --workspace=packages/db"
+  },
+  "keywords": [
+    "devsecops",
+    "vulnerability-management",
+    "sarif",
+    "gitleaks",
+    "trivy",
+    "sast",
+    "dast",
+    "sca"
+  ],
+  "author": "AegisOps Contributors",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "typescript": "^5.4.5"
+  }
+}

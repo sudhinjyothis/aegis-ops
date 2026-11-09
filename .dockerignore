@@ -1,0 +1,56 @@
+# AegisOps Strict .dockerignore
+# Enforces ultra-fast build context transfer (< 1 sec) over SSH to remote EC2
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Dependencies
+node_modules
+*/node_modules
+*/*/node_modules
+.pnpm-store
+
+# Build artifacts & caches
+.next
+*/.next
+dist
+*/dist
+build
+*/build
+.turbo
+.cache
+coverage
+.nyc_output
+
+# Environment files (never leak secrets into image or transfer local .env)
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+*.env
+
+# Temporary files & logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+tmp
+temp
+.temp
+
+# IDE & OS files
+.idea
+.vscode
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Documentation & Markdown (not needed in container build)
+docs
+*.md
+!README.md

@@ -1,0 +1,100 @@
+name: aegisops
+
+services:
+  # ============================================================================
+  # 1. Database: PostgreSQL 16
+  # Stores projects, per-repo tool integrations, scan jobs, and normalized SARIF findings.
+  # Also powers pg-boss background jobs (no Redis needed!).
+  # ============================================================================
+  aegisops-db:
+    image: postgres:16-alpine
+    container_name: aegisops-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aegisops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aegisops_secret_dev_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-aegisops}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - aegisops_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aegisops} -d ${POSTGRES_DB:-aegisops}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # 2. Web UI & API: Next.js (Production App Router Container)
+  # Handles dashboard, repo onboarding, scanner toggle settings, and SARIF triage.
+  # ============================================================================
+  aegisops-web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    container_name: aegisops-web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aegisops}:${POSTGRES_PASSWORD:-aegisops_secret_dev_pass}@aegisops-db:5432/${POSTGRES_DB:-aegisops}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://32.236.23.94}
+    depends_on:
+      aegisops-db:
+        condition: service_healthy
+
+  # ============================================================================
+  # 3. Security Scanner Worker: Node.js/TypeScript + pg-boss (Production)
+  # Multi-stage container packing static standalone scanner binaries (gitleaks, trivy, etc.)
+  # Executes scans safely via child_process without Docker-in-Docker or docker.sock!
+  # ============================================================================
+  aegisops-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    container_name: aegisops-worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aegisops}:${POSTGRES_PASSWORD:-aegisops_secret_dev_pass}@aegisops-db:5432/${POSTGRES_DB:-aegisops}
+      GITLEAKS_BINARY_PATH: ${GITLEAKS_BINARY_PATH:-/usr/local/bin/gitleaks}
+      TRIVY_BINARY_PATH: ${TRIVY_BINARY_PATH:-/usr/local/bin/trivy}
+      OPENGREP_BINARY_PATH: ${OPENGREP_BINARY_PATH:-/usr/local/bin/opengrep}
+      CHECKOV_BINARY_PATH: ${CHECKOV_BINARY_PATH:-/usr/local/bin/checkov}
+      NUCLEI_BINARY_PATH: ${NUCLEI_BINARY_PATH:-/usr/local/bin/nuclei}
+      SCANNER_WORK_DIR: ${SCANNER_WORK_DIR:-/tmp/aegisops-scans}
+    depends_on:
+      aegisops-db:
+        condition: service_healthy
+
+  # ============================================================================
+  # 4. Reverse Proxy: Nginx with HTTPS / SSL Termination
+  # Listens on Ports 80 and 443, auto-handles SSL, redirects HTTP to HTTPS,
+  # and proxies requests to aegisops-web:3000.
+  # ============================================================================
+  aegisops-nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile.nginx
+    container_name: aegisops-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - aegisops_nginx_ssl:/etc/nginx/ssl
+      - aegisops_certbot_conf:/etc/letsencrypt
+      - aegisops_certbot_www:/var/www/certbot
+    depends_on:
+      - aegisops-web
+
+volumes:
+  aegisops_pg_data:
+    driver: local
+  aegisops_nginx_ssl:
+    driver: local
+  aegisops_certbot_conf:
+    driver: local
+  aegisops_certbot_www:
+    driver: local

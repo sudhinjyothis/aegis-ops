@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"secondary-container":"#454955","surface-container-high":"#1c2b3c","on-primary-fixed":"#07006c","inverse-primary":"#494bd6","on-tertiary":"#003824","primary-fixed":"#e1e0ff","error":"#ffb4ab","secondary-fixed-dim":"#c3c6d4","on-primary":"#1000a9","background":"#051424","on-secondary":"#2c303b","on-error-container":"#ffdad6","secondary-fixed":"#dfe2f1","on-tertiary-fixed-variant":"#005236","tertiary":"#4edea3","on-error":"#690005","surface-dim":"#051424","on-tertiary-container":"#000703","surface-container-highest":"#273647","inverse-on-surface":"#233143","on-tertiary-fixed":"#002113","on-primary-container":"#0d0096","on-background":"#d4e4fa","on-surface-variant":"#c7c4d7","outline":"#908fa0","error-container":"#93000a","surface-container-lowest":"#010f1f","surface-container":"#122131","surface":"#051424","surface-tint":"#c0c1ff","on-secondary-container":"#b5b8c6","tertiary-fixed":"#6ffbbe","tertiary-container":"#00885d","on-secondary-fixed-variant":"#434652","surface-container-low":"#0d1c2d","on-secondary-fixed":"#171b26","inverse-surface":"#d4e4fa","surface-bright":"#2c3a4c","primary":"#c0c1ff","on-surface":"#d4e4fa","secondary":"#c3c6d4","tertiary-fixed-dim":"#4edea3","outline-variant":"#464554","primary-fixed-dim":"#c0c1ff","primary-container":"#8083ff","surface-variant":"#273647","on-primary-fixed-variant":"#2f2ebe"},borderRadius:{DEFAULT:"0.125rem",lg:"0.25rem",xl:"0.5rem",full:"0.75rem"},spacing:{"margin-lg":"2rem","gutter-lg":"1.5rem","gutter-sm":"0.75rem",gutter:"1rem","space-lg":"1rem","space-2xl":"2rem","space-xs":"0.25rem","space-md":"0.75rem","space-sm":"0.5rem",margin:"1.5rem","space-xl":"1.5rem","margin-sm":"1rem"},fontFamily:{"label-md":["JetBrains Mono"],"body-sm":["Inter"],"headline-xl":["Inter"],"headline-md":["Inter"],"headline-lg":["Inter"],"body-lg":["Inter"],"headline-sm":["Inter"],"label-sm":["JetBrains Mono"],"label-lg":["JetBrains Mono"],"code-inline":["JetBrains Mono"],"code-block":["JetBrains Mono"],"body-md":["Inter"]},fontSize:{"label-md":["12px",{lineHeight:"16px",letterSpacing:"0em",fontWeight:"500"}],"body-sm":["12px",{lineHeight:"16px",fontWeight:"400"}],"headline-xl":["32px",{lineHeight:"40px",letterSpacing:"-0.025em",fontWeight:"700"}],"headline-md":["18px",{lineHeight:"24px",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-lg":["24px",{lineHeight:"32px",letterSpacing:"-0.02em",fontWeight:"600"}],"body-lg":["15px",{lineHeight:"22px",fontWeight:"400"}],"headline-sm":["15px",{lineHeight:"20px",letterSpacing:"-0.01em",fontWeight:"600"}],"label-sm":["11px",{lineHeight:"14px",letterSpacing:"0.02em",fontWeight:"500"}],"label-lg":["13px",{lineHeight:"18px",letterSpacing:"-0.01em",fontWeight:"500"}],"code-inline":["12px",{lineHeight:"16px",fontWeight:"400"}],"code-block":["12px",{lineHeight:"18px",fontWeight:"400"}],"body-md":["13px",{lineHeight:"18px",fontWeight:"400"}]}}}}</script></head><body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary selection:text-on-primary min-h-screen"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between select-none"><div class="flex flex-col"><div class="h-16 px-gutter flex items-center justify-between"><div class="flex items-center gap-space-sm"><img alt="AegisOps Shield Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrAqXcZIzY_g6-ED9nLAluxlyIpdaZaYij3JlhXKBd9DuK3Ipz9nK2UyFZD6h1KSMFmBNxg76vsQ7991Kwdy0rLzdnMJqeKu_RBa5DXlI6blGR3yMkkboInk_VTCUn2so9KeNFwGAitXThbiOgh5Wx__75C0iEJGaVj4OA5OQ0eaDerpqj4cQpz4Og7RijtcKklPVtIVGXG4hyN6B_5FL4rRZNbrxaVLgRO1SBtCbeuBlQ"/><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight font-bold">AegisOps</span><span class="font-label-sm text-label-sm text-outline">OSS v1.8.4</span></div></div></div><div class="px-gutter py-space-xs"><div class="p-space-sm rounded-lg bg-surface-container flex items-center justify-between cursor-pointer hover:bg-surface-container-high transition-colors"><div class="flex items-center gap-space-xs overflow-hidden"><span class="material-symbols-outlined text-outline text-[16px]">fork_right</span><div class="flex flex-col truncate"><span class="font-label-sm text-label-sm text-on-surface font-medium truncate">org/payment-gateway</span><span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-tertiary inline-block"></span>main</span></div></div><span class="material-symbols-outlined text-outline text-[16px]">unfold_more</span></div></div><nav class="flex flex-col gap-1 px-space-xs mt-space-sm" data-active-classes="bg-surface-container-high text-on-surface font-medium"><a class="flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="dashboard" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">space_dashboard</span><span class="font-body-md text-body-md">Dashboard</span></div></a><a class="flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="repositories" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">source</span><span class="font-body-md text-body-md">Repositories</span></div><span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">24</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="scanner-integrations" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">hub</span><span class="font-body-md text-body-md">Scanner Integrations</span></div><span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-tertiary-container text-on-surface">6 active</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="scan-jobs" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">view_timeline</span><span class="font-body-md text-body-md">Scan Jobs</span></div><span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="sbom-explorer" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">account_tree</span><span class="font-body-md text-body-md">SBOM Explorer</span></div></a><a class="flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="settings" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">settings</span><span class="font-body-md text-body-md">Settings</span></div></a></nav></div><div class="p-space-md flex flex-col gap-space-sm bg-surface-container-low"><div class="flex items-center justify-between px-space-xs"><div class="flex items-center gap-space-xs"><span class="w-2 h-2 rounded-full bg-tertiary"></span><span class="font-label-sm text-label-sm text-on-surface-variant">Engine Online</span></div><a class="font-label-sm text-label-sm text-outline hover:text-on-surface transition-colors" data-path="documentation" href="#">Docs</a></div><div class="p-space-xs rounded bg-surface-container-lowest flex items-center justify-between"><div class="flex flex-col truncate pr-2"><span class="font-label-sm text-label-sm text-on-surface truncate">devsec-lead@company.io</span><span class="font-label-sm text-label-sm text-outline">Platform Lead</span></div><span class="material-symbols-outlined text-outline text-[16px]">more_vert</span></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/80 backdrop-blur-xl z-40 px-gutter flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-sm"><img alt="AegisOps Shield Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrAqXcZIzY_g6-ED9nLAluxlyIpdaZaYij3JlhXKBd9DuK3Ipz9nK2UyFZD6h1KSMFmBNxg76vsQ7991Kwdy0rLzdnMJqeKu_RBa5DXlI6blGR3yMkkboInk_VTCUn2so9KeNFwGAitXThbiOgh5Wx__75C0iEJGaVj4OA5OQ0eaDerpqj4cQpz4Og7RijtcKklPVtIVGXG4hyN6B_5FL4rRZNbrxaVLgRO1SBtCbeuBlQ"/><div class="flex items-center gap-space-xs font-label-md text-label-md text-on-surface-variant"><span class="text-on-surface font-medium">org/payment-gateway-api</span><span class="text-outline">/</span><div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container text-tertiary"><span class="material-symbols-outlined text-[14px]">fork_right</span><span>main</span></div><span class="text-outline">/</span><div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-on-surface cursor-pointer"><span class="font-code-inline text-code-inline">8f4d2a1</span><span class="material-symbols-outlined text-[13px]">content_copy</span></div></div></div><div class="flex items-center gap-space-md"><div class="relative flex items-center"><span class="material-symbols-outlined absolute left-2.5 text-[16px] text-outline pointer-events-none">search</span><input class="h-8 w-64 pl-8 pr-12 rounded bg-surface-container-lowest text-on-surface placeholder:text-outline font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-high transition-all" placeholder="Filter vulnerabilities, AST paths (⌘K)..." type="text"/><span class="absolute right-2 font-label-sm text-label-sm text-outline px-1 rounded bg-surface-container pointer-events-none">⌘K</span></div><button class="h-8 px-space-md rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md flex items-center gap-1.5 transition-colors"><span class="material-symbols-outlined text-[16px]">download</span><span>Export SARIF</span></button><button class="h-8 px-space-md rounded bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center gap-1.5 shadow-[0_0_12px_rgba(192,193,255,0.35)] hover:opacity-90 transition-opacity"><span class="material-symbols-outlined text-[16px]">play_arrow</span><span>Trigger Scan</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="w-full pt-16 bg-surface min-h-screen px-gutter py-gutter"><div class="flex flex-col w-full pb-28">
+<!-- Sub-Header & Metadata Telemetry Bar -->
+<div class="flex flex-col gap-space-sm mb-space-xl">
+<div class="flex items-center gap-space-xs font-label-sm text-label-sm text-outline">
+<span class="hover:text-on-surface cursor-pointer transition-colors">Repositories</span>
+<span>/</span>
+<span class="hover:text-on-surface cursor-pointer transition-colors">payment-gateway-api</span>
+<span>/</span>
+<span class="text-primary font-medium">Scanner Integrations &amp; Gating Rules</span>
+</div>
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
+<div class="flex flex-col gap-0.5">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight font-bold flex items-center gap-space-sm">
+          Scanner Integrations &amp; Gating Rules
+          <span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-medium">Policy Engine v1.8</span>
+</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Configure which open-source scanning engines execute on commit and pull request webhooks for <span class="font-code-inline text-code-inline text-on-surface bg-surface-container-high px-1.5 py-0.5 rounded">payment-gateway-api</span>.
+        </p>
+</div>
+<div class="flex items-center gap-space-sm flex-wrap">
+<div class="flex items-center gap-2 px-space-md py-1.5 rounded-lg bg-surface-container-high">
+<div class="relative flex items-center justify-center">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="w-2 h-2 rounded-full bg-tertiary animate-ping absolute opacity-75"></span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface">Active Gates: <strong class="text-tertiary font-bold" id="active-gates-counter">2 of 6 Enabled</strong></span>
+</div>
+<div class="flex items-center gap-1.5 px-space-md py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[16px] text-tertiary">alt_route</span>
+<span>Sync Mode: <span class="text-on-surface font-code-inline">Webhook (push, pull_request)</span></span>
+</div>
+</div>
+</div>
+</div>
+<!-- Real-Time Scanner Integrations 2x3 Bento Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
+<!-- CARD 1: GITLEAKS (ACTIVE) -->
+<div class="scanner-card rounded-lg bg-surface-container-low transition-all duration-200 flex flex-col justify-between shadow-[0_0_16px_rgba(128,131,255,0.12)]" data-scanner="gitleaks">
+<div>
+<!-- Card Header -->
+<div class="p-space-lg flex items-start justify-between bg-surface-container/60">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-primary-container/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">key</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Gitleaks</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-surface-container-highest text-outline font-code-inline">v8.18.2</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary inline-block"></span>ACTIVE GATE
+              </span>
+</div>
+</div>
+<!-- Toggle switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer scanner-toggle" data-key="gitleaks" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface peer-checked:bg-primary-container after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-on-primary after:border-surface after:rounded-full after:h-4 after:w-4 after:transition-all shadow-[0_0_8px_rgba(99,102,241,0.4)]"></div>
+</label>
+</div>
+<!-- Description -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Scans commit history for API keys, private tokens, and high-entropy secrets using deterministic regex profiles.
+          </p>
+<!-- Gate Rule Configuration -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Severity Failure Gate</label>
+<div class="relative">
+<select class="w-full bg-surface-container-lowest text-on-surface font-label-md text-label-md px- space-md py-2 rounded focus:outline-none appearance-none cursor-pointer">
+<option selected="">Fail PR on: Any secret found</option>
+<option>Fail PR on: High entropy only (&gt; 4.5)</option>
+<option>Notify only (Non-blocking telemetry)</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-2.5 text-[16px] text-outline pointer-events-none">expand_more</span>
+</div>
+</div>
+<!-- Path Exclusions -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Path Exclusion Glob</label>
+<div class="flex flex-wrap gap-1.5 p-1.5 bg-surface-container-lowest rounded">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-high text-on-surface font-code-inline">
+                tests/**
+                <span class="material-symbols-outlined text-[13px] hover:text-error cursor-pointer">close</span>
+</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-high text-on-surface font-code-inline">
+                *.sample.env
+                <span class="material-symbols-outlined text-[13px] hover:text-error cursor-pointer">close</span>
+</span>
+<button class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-primary flex items-center gap-0.5 transition-colors">
+<span class="material-symbols-outlined text-[12px]">add</span>Add pattern
+              </button>
+</div>
+</div>
+</div>
+</div>
+<!-- Telemetry Footer -->
+<div class="px-space-lg py-2.5 bg-surface-container-lowest flex items-center justify-between font-label-sm text-label-sm text-outline">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-tertiary">speed</span>Execution SLA: ~1.2s avg</span>
+<span class="font-code-inline text-on-surface-variant">142 rules active</span>
+</div>
+</div>
+<!-- CARD 2: TRIVY FS (ACTIVE) -->
+<div class="scanner-card rounded-lg bg-surface-container-low transition-all duration-200 flex flex-col justify-between shadow-[0_0_16px_rgba(128,131,255,0.12)]" data-scanner="trivy">
+<div>
+<!-- Card Header -->
+<div class="p-space-lg flex items-start justify-between bg-surface-container/60">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-tertiary-container/30 flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[22px]">layers</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Trivy FS</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-surface-container-highest text-outline font-code-inline">v0.51.0</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary inline-block"></span>ACTIVE GATE
+              </span>
+</div>
+</div>
+<!-- Toggle switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer scanner-toggle" data-key="trivy" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface peer-checked:bg-primary-container after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-on-primary after:border-surface after:rounded-full after:h-4 after:w-4 after:transition-all shadow-[0_0_8px_rgba(99,102,241,0.4)]"></div>
+</label>
+</div>
+<!-- Description -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Detects known CVEs in application lockfiles, manifests, and direct/transitive dependencies with feed correlation.
+          </p>
+<!-- Checkboxes -->
+<div class="flex flex-col gap-2">
+<label class="flex items-center gap-2 cursor-pointer text-on-surface font-body-sm text-body-sm select-none">
+<input checked="" class="w-3.5 h-3.5 rounded bg-surface-container-lowest text-primary-container focus:ring-0 focus:outline-none" type="checkbox"/>
+<span>Auto-enrich with FIRST.org EPSS and CISA KEV feeds</span>
+</label>
+<label class="flex items-center gap-2 cursor-pointer text-on-surface font-body-sm text-body-sm select-none">
+<input checked="" class="w-3.5 h-3.5 rounded bg-surface-container-lowest text-primary-container focus:ring-0 focus:outline-none" type="checkbox"/>
+<span>Generate CycloneDX 1.5 SBOM on merge to main</span>
+</label>
+</div>
+<!-- Vulnerability Threshold -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Vulnerability Threshold</label>
+<div class="relative">
+<select class="w-full bg-surface-container-lowest text-on-surface font-label-md text-label-md px-space-md py-2 rounded focus:outline-none appearance-none cursor-pointer">
+<option selected="">Fail on: High or Critical</option>
+<option>Fail on: Critical Only</option>
+<option>Fail on: Any CVSS &gt;= 7.0</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-2.5 text-[16px] text-outline pointer-events-none">expand_more</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Telemetry Footer -->
+<div class="px-space-lg py-2.5 bg-surface-container-lowest flex items-center justify-between font-label-sm text-label-sm text-outline">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-tertiary">inventory_2</span>Coverage: 428 pkgs evaluated</span>
+<span class="font-code-inline text-on-surface-variant">SCA Database: Live</span>
+</div>
+</div>
+<!-- CARD 3: OPENGREP (INACTIVE) -->
+<div class="scanner-card rounded-lg bg-surface-container-low transition-all duration-200 flex flex-col justify-between opacity-85 hover:opacity-100" data-scanner="opengrep">
+<div>
+<!-- Card Header -->
+<div class="p-space-lg flex items-start justify-between bg-surface-container/60">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[22px]">terminal</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Opengrep</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-surface-container-highest text-outline font-code-inline">v1.4.0</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline font-medium">Phase 2 Module - Disabled</span>
+</div>
+</div>
+<!-- Toggle switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input class="sr-only peer scanner-toggle" data-key="opengrep" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface peer-checked:bg-primary-container after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-outline after:border-surface after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
+</label>
+</div>
+<!-- Description -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Fast semantic AST pattern matching and taint tracking across TypeScript, Go, and Python syntax nodes.
+          </p>
+<!-- Ruleset radio options -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Semantic Ruleset</label>
+<div class="space-y-1.5 bg-surface-container-lowest p-2 rounded">
+<label class="flex items-center gap-2 cursor-pointer font-body-sm text-body-sm text-on-surface">
+<input checked="" class="w-3 h-3 text-primary-container focus:ring-0" name="opengrep-rule" type="radio"/>
+<span>Default OWASP Top 10</span>
+</label>
+<label class="flex items-center gap-2 cursor-pointer font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface">
+<input class="w-3 h-3 text-primary-container focus:ring-0" name="opengrep-rule" type="radio"/>
+<span>Strict Security (CWE Top 25)</span>
+</label>
+<label class="flex items-center gap-2 cursor-pointer font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface">
+<input class="w-3 h-3 text-primary-container focus:ring-0" name="opengrep-rule" type="radio"/>
+<span>Custom YAML Ruleset</span>
+</label>
+</div>
+</div>
+<!-- Disabled Info Banner -->
+<div class="p-2.5 rounded bg-surface-container-high/60 flex items-start gap-2">
+<span class="material-symbols-outlined text-[16px] text-outline shrink-0 mt-0.5">info</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Enable toggle above to enforce static syntax triage on PR gates.</span>
+</div>
+</div>
+</div>
+<!-- Telemetry Footer -->
+<div class="px-space-lg py-2.5 bg-surface-container-lowest flex items-center justify-between font-label-sm text-label-sm text-outline">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">code</span>SAST Semantic Engine</span>
+<span class="font-code-inline text-outline">Standalone CLI</span>
+</div>
+</div>
+<!-- CARD 4: CHECKOV (INACTIVE) -->
+<div class="scanner-card rounded-lg bg-surface-container-low transition-all duration-200 flex flex-col justify-between opacity-85 hover:opacity-100" data-scanner="checkov">
+<div>
+<!-- Card Header -->
+<div class="p-space-lg flex items-start justify-between bg-surface-container/60">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[22px]">cloud_sync</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Checkov</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-surface-container-highest text-outline font-code-inline">v3.2.0</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline font-medium">DISABLED</span>
+</div>
+</div>
+<!-- Toggle switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input class="sr-only peer scanner-toggle" data-key="checkov" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface peer-checked:bg-primary-container after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-outline after:border-surface after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
+</label>
+</div>
+<!-- Description -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Prevent cloud misconfigurations and compliance drift across infrastructure-as-code files and manifests.
+          </p>
+<!-- Framework Checklist -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Target IaC Frameworks</label>
+<div class="grid grid-cols-2 gap-2 bg-surface-container-lowest p-2.5 rounded">
+<label class="flex items-center gap-2 cursor-pointer font-body-sm text-body-sm text-on-surface">
+<input checked="" class="w-3.5 h-3.5 rounded bg-surface-container-lowest text-primary-container focus:ring-0" type="checkbox"/>
+<span>Terraform (*.tf)</span>
+</label>
+<label class="flex items-center gap-2 cursor-pointer font-body-sm text-body-sm text-on-surface">
+<input checked="" class="w-3.5 h-3.5 rounded bg-surface-container-lowest text-primary-container focus:ring-0" type="checkbox"/>
+<span>K8s Manifests</span>
+</label>
+<label class="flex items-center gap-2 cursor-pointer font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface">
+<input class="w-3.5 h-3.5 rounded bg-surface-container-lowest text-primary-container focus:ring-0" type="checkbox"/>
+<span>Dockerfile</span>
+</label>
+<label class="flex items-center gap-2 cursor-pointer font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface">
+<input class="w-3.5 h-3.5 rounded bg-surface-container-lowest text-primary-container focus:ring-0" type="checkbox"/>
+<span>Helm Charts</span>
+</label>
+</div>
+</div>
+<!-- Compliance Baseline -->
+<div class="flex items-center justify-between p-2 rounded bg-surface-container-high/60">
+<span class="font-label-sm text-label-sm text-outline">Compliance Baseline:</span>
+<span class="font-code-inline text-code-inline text-on-surface font-semibold">CIS Benchmark v1.4</span>
+</div>
+</div>
+</div>
+<!-- Telemetry Footer -->
+<div class="px-space-lg py-2.5 bg-surface-container-lowest flex items-center justify-between font-label-sm text-label-sm text-outline">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">policy</span>IaC &amp; Posture Guard</span>
+<span class="font-code-inline text-outline">Bridgecrew Engine</span>
+</div>
+</div>
+<!-- CARD 5: GRYPE / TRIVY IMAGE (INACTIVE) -->
+<div class="scanner-card rounded-lg bg-surface-container-low transition-all duration-200 flex flex-col justify-between opacity-85 hover:opacity-100" data-scanner="container">
+<div>
+<!-- Card Header -->
+<div class="p-space-lg flex items-start justify-between bg-surface-container/60">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[22px]">deployed_code</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Grype / Trivy Image</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-surface-container-highest text-outline font-code-inline">v0.77</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline font-medium">DISABLED</span>
+</div>
+</div>
+<!-- Toggle switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input class="sr-only peer scanner-toggle" data-key="container" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface peer-checked:bg-primary-container after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-outline after:border-surface after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
+</label>
+</div>
+<!-- Description -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Scans base container layers, OS packages, and packaged binaries for zero-day vulnerabilities inside OCI images.
+          </p>
+<!-- Image Target Input -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Image Tag Target</label>
+<span class="font-label-sm text-label-sm px-1 rounded bg-surface-container-highest text-on-surface-variant font-code-inline">OCI Registry</span>
+</div>
+<div class="flex items-center bg-surface-container-lowest rounded px-2.5 py-1">
+<input class="bg-transparent text-on-surface font-code-inline text-code-inline w-full focus:outline-none" type="text" value="ghcr.io/acme/payment-api:latest"/>
+<button class="text-outline hover:text-on-surface ml-1">
+<span class="material-symbols-outlined text-[15px]">edit</span>
+</button>
+</div>
+</div>
+<!-- Layer Caching -->
+<div class="flex items-center justify-between p-2 rounded bg-surface-container-high/60">
+<span class="font-body-sm text-body-sm text-on-surface">OCI Layer Caching</span>
+<span class="font-label-sm text-label-sm text-tertiary font-medium">Enabled (Redis L2)</span>
+</div>
+</div>
+</div>
+<!-- Telemetry Footer -->
+<div class="px-space-lg py-2.5 bg-surface-container-lowest flex items-center justify-between font-label-sm text-label-sm text-outline">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">view_in_ar</span>Rootfs &amp; OCI layers</span>
+<span class="font-code-inline text-outline">Syft / Grype AST</span>
+</div>
+</div>
+<!-- CARD 6: NUCLEI (INACTIVE) -->
+<div class="scanner-card rounded-lg bg-surface-container-low transition-all duration-200 flex flex-col justify-between opacity-85 hover:opacity-100" data-scanner="nuclei">
+<div>
+<!-- Card Header -->
+<div class="p-space-lg flex items-start justify-between bg-surface-container/60">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[22px]">bolt</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Nuclei Engine</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-surface-container-highest text-outline font-code-inline">v3.1.2</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline font-medium">DISABLED</span>
+</div>
+</div>
+<!-- Toggle switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input class="sr-only peer scanner-toggle" data-key="nuclei" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface peer-checked:bg-primary-container after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-outline after:border-surface after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
+</label>
+</div>
+<!-- Description -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Community-powered template-based vulnerability scanner for live ephemeral staging APIs and endpoints.
+          </p>
+<!-- Staging URL input -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Staging Target URL</label>
+<div class="flex items-center bg-surface-container-lowest rounded px-2.5 py-1">
+<span class="material-symbols-outlined text-[15px] text-outline mr-1.5">link</span>
+<input class="bg-transparent text-on-surface font-code-inline text-code-inline w-full focus:outline-none" type="text" value="https://staging-api.acmepay.internal"/>
+</div>
+</div>
+<!-- Rate Limit Slider -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-outline uppercase tracking-wider">Rate Limit</span>
+<span class="text-primary font-code-inline font-bold" id="nuclei-rate-display">150 req/sec</span>
+</div>
+<input class="w-full h-1.5 bg-surface-container-highest rounded-lg appearance-none cursor-pointer accent-primary" id="nuclei-slider" max="500" min="10" type="range" value="150"/>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-right">OWASP API-Top 10 profile</span>
+</div>
+</div>
+</div>
+<!-- Telemetry Footer -->
+<div class="px-space-lg py-2.5 bg-surface-container-lowest flex items-center justify-between font-label-sm text-label-sm text-outline">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">cell_tower</span>DAST Dynamic Target</span>
+<span class="font-code-inline text-outline">ProjectDiscovery</span>
+</div>
+</div>
+</div>
+<!-- Real-Time Metrics & Policy Rules Matrix (Secondary Viewport Area) -->
+<div class="mt-space-xl grid grid-cols-1 lg:grid-cols-3 gap-space-md">
+<!-- Rule Impact Simulator -->
+<div class="lg:col-span-2 rounded-lg bg-surface-container-low p-space-lg flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">fact_check</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">Policy Gating Simulation</h3>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary bg-tertiary-container/20 px-2 py-0.5 rounded font-code-inline">Pass Probability: 94.2%</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-md">
+          Evaluation trace based on the last 50 PR commits against current enabled scanners.
+        </p>
+<!-- Simulated Step Line -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-space-sm">
+<div class="p-space-md rounded bg-surface-container flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-outline">Secret Leaks Gate</span>
+<span class="font-headline-md text-headline-md text-on-surface font-bold">0 Blocks</span>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>Pass on latest main
+            </span>
+</div>
+<div class="p-space-md rounded bg-surface-container flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-outline">SCA Vulnerabilities</span>
+<span class="font-headline-md text-headline-md text-on-surface font-bold">1 Warning</span>
+<span class="font-label-sm text-label-sm text-outline-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">info</span>Moderate CVE-2024-21413
+            </span>
+</div>
+<div class="p-space-md rounded bg-surface-container flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-outline">Overall PR Overhead</span>
+<span class="font-headline-md text-headline-md text-on-surface font-bold">~2.8s</span>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">bolt</span>Under 10s CI Budget
+            </span>
+</div>
+</div>
+</div>
+<div class="mt-space-md pt-space-sm flex items-center justify-between text-outline font-label-sm text-label-sm">
+<span>Gating Policy: <span class="text-on-surface font-code-inline">strict-devsecops-v2</span></span>
+<button class="text-primary hover:underline flex items-center gap-1">
+<span>Inspect historical gating logs</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Security Coverage Donut Telemetry -->
+<div class="rounded-lg bg-surface-container-low p-space-lg flex flex-col justify-between">
+<div class="flex items-center justify-between mb-space-sm">
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">Coverage Distribution</h3>
+<span class="font-label-sm text-label-sm text-outline font-code-inline">Aegis AST v1</span>
+</div>
+<div class="flex items-center justify-center my-space-sm">
+<!-- SVG Donut Chart representing scanner coverage -->
+<div class="relative w-32 h-32 flex items-center justify-center">
+<svg class="w-full h-full -rotate-90" viewbox="0 0 36 36">
+<!-- Background circle -->
+<path class="text-surface-container-high" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="4.5"></path>
+<!-- Secrets 35% -->
+<path class="text-primary" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-dasharray="35, 100" stroke-width="4.5"></path>
+<!-- SCA 40% -->
+<path class="text-tertiary" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-dasharray="40, 100" stroke-dashoffset="-35" stroke-width="4.5"></path>
+</svg>
+<div class="absolute flex flex-col items-center justify-center">
+<span class="font-headline-md text-headline-md text-on-surface font-bold">75%</span>
+<span class="font-label-sm text-label-sm text-outline uppercase text-[10px]">Protected</span>
+</div>
+</div>
+</div>
+<div class="space-y-1.5 font-label-sm text-label-sm">
+<div class="flex items-center justify-between">
+<span class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-primary inline-block"></span>Secrets (Gitleaks)
+          </span>
+<span class="text-on-surface font-code-inline">35%</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-tertiary inline-block"></span>SCA &amp; Deps (Trivy)
+          </span>
+<span class="text-on-surface font-code-inline">40%</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="flex items-center gap-1.5 text-outline">
+<span class="w-2 h-2 rounded-full bg-surface-container-high inline-block"></span>SAST / IaC / DAST
+          </span>
+<span class="text-outline font-code-inline">25% (unconfigured)</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Sticky Configuration Bar (Docked to Viewport) -->
+<div class="fixed bottom-0 left-64 right-0 h-16 bg-surface-container-lowest/95 backdrop-blur-xl z-40 px-gutter flex items-center justify-between shadow-[0_-8px_24px_rgba(0,0,0,0.7)]">
+<!-- Left YAML live representation -->
+<div class="flex items-center gap-space-sm max-w-xl truncate">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider hidden xl:inline">Sync Manifest:</span>
+<div class="flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-lg overflow-hidden group cursor-pointer hover:bg-surface-container-high transition-colors" id="copy-yaml-btn" title="Click to copy generated policy string">
+<span class="material-symbols-outlined text-[15px] text-primary">description</span>
+<code class="font-code-block text-code-block text-on-surface truncate" id="yaml-code-preview">
+          version: "1.8" | scanners: gitleaks[on], trivy[on], opengrep[off], checkov[off], grype[off], nuclei[off]
+        </code>
+<span class="material-symbols-outlined text-[14px] text-outline group-hover:text-on-surface transition-colors">content_copy</span>
+</div>
+</div>
+<!-- Center status -->
+<div class="hidden md:flex items-center gap-2 font-label-md text-label-md text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
+<span id="bottom-status-label">2 scanners enabled • CI webhook trigger on push</span>
+</div>
+<!-- Right action buttons -->
+<div class="flex items-center gap-space-sm">
+<button class="h-9 px-space-md rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" id="discard-btn">
+        Discard Changes
+      </button>
+<button class="h-9 px-space-lg rounded bg-primary-container hover:bg-primary-container/90 text-on-primary font-headline-sm text-headline-sm flex items-center gap-1.5 shadow-[0_0_14px_rgba(128,131,255,0.45)] transition-all cursor-pointer" id="save-btn">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Save Integration Policy</span>
+</button>
+</div>
+</div>
+<!-- Notification Toast Popup (Hidden by default) -->
+<div class="fixed top-20 right-6 z-50 transform translate-y-[-100px] opacity-0 transition-all duration-300 pointer-events-none bg-surface-container-highest px-4 py-2.5 rounded-lg shadow-2xl flex items-center gap-2 text-on-surface font-label-md text-label-md" id="toast">
+<span class="material-symbols-outlined text-tertiary text-[18px]">verified</span>
+<span id="toast-message">Integration Policy applied to payment-gateway-api</span>
+</div>
+</div>
+<script>
+  (function() {
+    const toggles = document.querySelectorAll('.scanner-toggle');
+    const activeCounter = document.getElementById('active-gates-counter');
+    const bottomStatus = document.getElementById('bottom-status-label');
+    const yamlPreview = document.getElementById('yaml-code-preview');
+    const slider = document.getElementById('nuclei-slider');
+    const sliderDisplay = document.getElementById('nuclei-rate-display');
+    const copyBtn = document.getElementById('copy-yaml-btn');
+    const saveBtn = document.getElementById('save-btn');
+    const discardBtn = document.getElementById('discard-btn');
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toast-message');
+
+    // Update Live UI based on Toggles
+    function updateState() {
+      let activeCount = 0;
+      let states = {};
+
+      toggles.forEach(t => {
+        const key = t.getAttribute('data-key');
+        const isChecked = t.checked;
+        states[key] = isChecked ? 'on' : 'off';
+        if (isChecked) activeCount++;
+
+        const card = t.closest('.scanner-card');
+        if (card) {
+          if (isChecked) {
+            card.classList.remove('opacity-85');
+            card.classList.add('shadow-[0_0_16px_rgba(128,131,255,0.12)]');
+          } else {
+            card.classList.add('opacity-85');
+            card.classList.remove('shadow-[0_0_16px_rgba(128,131,255,0.12)]');
+          }
+        }
+      });
+
+      if (activeCounter) {
+        activeCounter.textContent = activeCount + ' of 6 Enabled';
+      }
+
+      if (bottomStatus) {
+        bottomStatus.innerHTML = activeCount + ' scanners enabled &bull; CI webhook trigger on push';
+      }
+
+      if (yamlPreview) {
+        yamlPreview.textContent = 'version: "1.8" | scanners: ' + 
+          Object.keys(states).map(k => k + '[' + states[k] + ']').join(', ');
+      }
+    }
+
+    toggles.forEach(t => {
+      t.addEventListener('change', updateState);
+    });
+
+    if (slider && sliderDisplay) {
+      slider.addEventListener('input', function(e) {
+        sliderDisplay.textContent = e.target.value + ' req/sec';
+      });
+    }
+
+    function showToast(message) {
+      if (!toast) return;
+      toastMsg.textContent = message;
+      toast.classList.remove('translate-y-[-100px]', 'opacity-0', 'pointer-events-none');
+      toast.classList.add('translate-y-0', 'opacity-100');
+      setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-[-100px]', 'opacity-0', 'pointer-events-none');
+      }, 2600);
+    }
+
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function() {
+        if (yamlPreview) {
+          navigator.clipboard.writeText(yamlPreview.textContent.trim());
+          showToast('Copied .aegisops.yaml snippet to clipboard');
+        }
+      });
+    }
+
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function() {
+        showToast('Configuration persisted & webhook triggers updated!');
+      });
+    }
+
+    if (discardBtn) {
+      discardBtn.addEventListener('click', function() {
+        toggles.forEach(t => {
+          const key = t.getAttribute('data-key');
+          t.checked = (key === 'gitleaks' || key === 'trivy');
+        });
+        updateState();
+        showToast('Scanner configurations reverted to default policy');
+      });
+    }
+  })();
+</script></main></div></body></html>

@@ -1,0 +1,50 @@
+# ==============================================================================
+# AegisOps Web - Next.js App Router Container (Production)
+# ==============================================================================
+FROM node:20-alpine AS base
+WORKDIR /app
+RUN apk add --no-cache libc6-compat
+
+# Stage 1: Install dependencies
+FROM base AS deps
+WORKDIR /app
+COPY package.json package-lock.json* ./
+COPY apps/web/package.json ./apps/web/
+COPY apps/worker/package.json ./apps/worker/
+COPY packages/db/package.json ./packages/db/
+COPY packages/scanner-engine/package.json ./packages/scanner-engine/
+
+RUN npm install --frozen-lockfile || npm install
+
+# Stage 2: Build Next.js application
+FROM base AS builder
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY packages ./packages
+COPY apps/web ./apps/web
+
+RUN npm run build --workspace=apps/web
+
+# Stage 3: Production Runner
+FROM base AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=builder /app/apps/web/.next ./apps/web/.next
+COPY package.json ./
+COPY packages ./packages
+COPY apps/web ./apps/web
+
+EXPOSE 3000
+
+CMD ["npm", "run", "start", "--workspace=apps/web"]
