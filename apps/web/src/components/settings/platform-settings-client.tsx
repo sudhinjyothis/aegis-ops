@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Terminal,
@@ -45,6 +45,58 @@ export function PlatformSettingsClient() {
   const [showSecret, setShowSecret] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+
+  // GitHub Live Integration states
+  const [ghToken, setGhToken] = useState('');
+  const [ghStatus, setGhStatus] = useState<{ connected: boolean; user?: any }>({ connected: false });
+  const [ghLoading, setGhLoading] = useState(false);
+  const [ghMessage, setGhMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/integrations/github')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.connected && data.user) {
+          setGhStatus({ connected: true, user: data.user });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveGhToken = async () => {
+    if (!ghToken.trim()) return;
+    setGhLoading(true);
+    setGhMessage(null);
+    try {
+      const res = await fetch('/api/integrations/github', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: ghToken.trim() }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setGhStatus({ connected: true, user: data.user });
+        setGhToken('');
+        setGhMessage(`Connected as @${data.user.login}`);
+      } else {
+        setGhMessage(`Error: ${data.error}`);
+      }
+    } catch (err: any) {
+      setGhMessage(`Error: ${err.message}`);
+    } finally {
+      setGhLoading(false);
+    }
+  };
+
+  const handleDisconnectGh = async () => {
+    try {
+      await fetch('/api/integrations/github', { method: 'DELETE' });
+      setGhStatus({ connected: false });
+      setGhMessage('Disconnected from GitHub.');
+    } catch (err: any) {
+      setGhMessage(`Error: ${err.message}`);
+    }
+  };
 
   // Proxy states
   const [proxyEnabled, setProxyEnabled] = useState(true);
@@ -418,6 +470,68 @@ export function PlatformSettingsClient() {
               </label>
             ))}
           </div>
+
+          {/* GitHub Live Connection Card */}
+          {scmProvider === 'github' && (
+            <div className="p-4 rounded-lg bg-[#010f1f] border border-[#1c2b3c] mb-5 flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-sans text-[13px] font-bold text-[#d4e4fa]">
+                    GitHub Personal Access Token (PAT)
+                  </span>
+                  {ghStatus.connected ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#00885d]/30 text-[#4edea3] border border-[#00885d]/50 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
+                      Connected as @{ghStatus.user?.login}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#1c2b3c] text-[#908fa0] border border-[#273647]">
+                      Not Connected
+                    </span>
+                  )}
+                </div>
+
+                {ghStatus.connected && (
+                  <button
+                    type="button"
+                    onClick={handleDisconnectGh}
+                    className="font-mono text-[11px] text-[#ffb4ab] hover:underline"
+                  >
+                    Disconnect Account
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-2">
+                <input
+                  type="password"
+                  value={ghToken}
+                  onChange={(e) => setGhToken(e.target.value)}
+                  placeholder={ghStatus.connected ? '•••••••••••••••••••••••••••••• (Token configured)' : 'Paste ghp_... or github_pat_... token'}
+                  className="flex-1 w-full h-9 px-3 rounded bg-[#0d1c2d] border border-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                />
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={ghLoading || !ghToken.trim()}
+                  onClick={handleSaveGhToken}
+                  className="w-full sm:w-auto h-9 bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[11px] font-bold px-4 shrink-0"
+                >
+                  {ghLoading ? 'Verifying...' : 'Verify & Save Token'}
+                </Button>
+              </div>
+
+              {ghMessage && (
+                <span className="font-mono text-[11px] text-[#8083ff]">
+                  {ghMessage}
+                </span>
+              )}
+
+              <p className="font-sans text-[11px] text-[#908fa0]">
+                Used by AegisOps to discover repositories and authenticate unprivileged git clones. Requires <code className="text-[#c0c1ff] bg-[#122131] px-1 py-0.5 rounded">repo</code> scope.
+              </p>
+            </div>
+          )}
 
           {/* SCM Credentials Form */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

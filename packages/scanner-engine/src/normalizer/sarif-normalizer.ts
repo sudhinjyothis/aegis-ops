@@ -113,7 +113,7 @@ export class SarifNormalizer {
         const snippet = primaryLoc?.region?.snippet?.text ?? null;
 
         // Determine unified severity
-        const severity = this.mapSeverity(res.level, ruleMeta);
+        const severity = this.mapSeverity(res.level, ruleMeta, toolId);
 
         // Generate deterministic deduplication fingerprint
         const fingerprint = this.computeFingerprint(toolId, ruleId, filePath, startLine, snippet, res);
@@ -153,41 +153,35 @@ export class SarifNormalizer {
     snippet: string | null,
     res: SarifResult
   ): string {
-    // 1. Prefer native SARIF partialFingerprints if provided (e.g. Gitleaks secret hash)
-    if (res.partialFingerprints) {
-      const keys = Object.keys(res.partialFingerprints).sort();
-      if (keys.length > 0) {
-        const parts = keys.map((k) => `${k}=${res.partialFingerprints![k]}`).join(';');
-        return `${toolId}:${ruleId}:${filePath}:${parts}`;
-      }
-    }
-
-    if (res.fingerprints) {
-      const keys = Object.keys(res.fingerprints).sort();
-      if (keys.length > 0) {
-        return `${toolId}:${ruleId}:${filePath}:${res.fingerprints[keys[0]]}`;
-      }
-    }
-
-    // 2. Fallback to cryptographic hash over semantic attributes
     const normalizedPath = filePath.replace(/^[./]+/, '');
+    const startCol = res.locations?.[0]?.physicalLocation?.region?.startColumn ?? 0;
+    const endCol = res.locations?.[0]?.physicalLocation?.region?.endColumn ?? 0;
+
+    // Stable cryptographic hash over semantic attributes ensuring every finding location is preserved
     const hashPayload = [
       toolId,
       ruleId,
       normalizedPath,
       startLine || 0,
+      startCol,
+      endCol,
       snippet ? snippet.trim() : '',
     ].join('::');
 
     const digest = crypto.createHash('sha256').update(hashPayload).digest('hex').substring(0, 16);
-    return `${toolId}:${ruleId}:${normalizedPath}:${startLine || 0}:${digest}`;
+    return `${toolId}:${ruleId}:${normalizedPath}:${startLine || 0}:${startCol}:${digest}`;
   }
 
   /**
    * Maps SARIF level & rule properties to AegisOps unified severity:
    * CRITICAL, HIGH, MEDIUM, LOW, INFO
    */
-  private static mapSeverity(level?: string, rule?: SarifRule): SeverityLevel {
+  private static mapSeverity(level?: string, rule?: SarifRule, toolId?: ToolId): SeverityLevel {
+    // Secret leaks classified as INFO per business requirements (information leakage)
+    if (toolId === 'gitleaks') {
+      return 'INFO';
+    }
+
     const rawLevel = (level || rule?.defaultConfiguration?.level || '').toLowerCase();
     const tags = ((rule?.properties?.tags as string[]) || []).map((t) => t.toLowerCase());
 
@@ -197,7 +191,6 @@ export class SarifNormalizer {
 
     switch (rawLevel) {
       case 'error':
-        // If high CVSS or secret leak, default to HIGH (or CRITICAL if AWS/cloud secret)
         if (rule?.id && /(aws|gcp|azure|private-key|ssh-key|token)/i.test(rule.id)) {
           return 'CRITICAL';
         }

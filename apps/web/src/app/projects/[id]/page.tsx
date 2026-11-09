@@ -31,27 +31,36 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
     console.error('Project query error:', err);
   }
 
-  // Graceful fallback for UI demonstration if requested project not in DB
-  const resolvedProject = project || {
-    id: params.id,
-    name: params.id === 'demo' ? 'org/payment-gateway-api' : params.id,
-    repoUrl: 'https://github.com/acme-corp/payment-gateway-api',
-    defaultBranch: 'main',
-    description: 'DevSecOps Monitored Repository',
-    integrations: [
-      { id: 'int-1', toolId: 'gitleaks', enabled: true, config: {} },
-      { id: 'int-2', toolId: 'trivy', enabled: true, config: {} },
-      { id: 'int-3', toolId: 'opengrep', enabled: false, config: {} },
-      { id: 'int-4', toolId: 'checkov', enabled: false, config: {} },
-      { id: 'int-5', toolId: 'container', enabled: false, config: {} },
-      { id: 'int-6', toolId: 'nuclei', enabled: false, config: {} },
-    ],
-  };
+  if (!project) {
+    return (
+      <div className="flex-1 flex flex-col min-h-screen bg-[#051424]">
+        <Header
+          title="Repository Settings"
+          subtitle="Configure scanner integrations and policy enforcement gates"
+        />
+        <div className="p-16 max-w-xl w-full mx-auto text-center flex flex-col items-center justify-center gap-3">
+          <ArrowLeft className="w-8 h-8 text-[#908fa0]" />
+          <h2 className="font-sans text-[18px] font-bold text-[#d4e4fa]">
+            Repository Not Found
+          </h2>
+          <p className="font-mono text-[12px] text-[#908fa0]">
+            The repository &ldquo;{params.id}&rdquo; was not found in the database.
+          </p>
+          <Link
+            href="/projects"
+            className="mt-3 px-4 py-2 rounded-lg bg-[#8083ff] text-[#0d0096] font-sans text-[12px] font-bold hover:bg-[#494bd6] hover:text-white transition-colors"
+          >
+            Back to Repositories
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col min-h-screen bg-[#051424]">
       <Header
-        title={resolvedProject.name}
+        title={project.name}
         subtitle="Scanner Integrations & Gating Rules — Policy Engine v1.8"
         actions={
           <div className="flex items-center gap-3">
@@ -61,15 +70,15 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to Repositories
             </Link>
-            <ProjectScanButton projectId={resolvedProject.id} />
+            <ProjectScanButton projectId={project.id} />
           </div>
         }
       />
 
       <div className="p-6 w-full max-w-[1700px] mx-auto">
         <ProjectSettingsClient
-          project={resolvedProject}
-          initialIntegrations={resolvedProject.integrations}
+          project={project}
+          initialIntegrations={project.integrations || []}
         />
       </div>
     </div>

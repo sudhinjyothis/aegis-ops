@@ -2,7 +2,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { db, schema, upsertScanFindings } from '@aegisops/db';
+import { db, schema, upsertScanFindings, getSystemSetting } from '@aegisops/db';
 import { eq, and } from 'drizzle-orm';
 import { ScannerRegistry } from '@aegisops/scanner-engine';
 import type { ToolId } from '@aegisops/scanner-engine';
@@ -61,13 +61,29 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
     // 3. Prepare clean checkout directory
     await fs.mkdir(targetDir, { recursive: true });
 
-    console.log(`[Worker] Cloning repository ${repoUrl} into ${targetDir}...`);
+    let cloneUrl = repoUrl;
+    try {
+      const githubToken =
+        (await getSystemSetting('github_token')) ||
+        process.env.GITHUB_TOKEN ||
+        process.env.GITHUB_PAT ||
+        '';
+
+      if (githubToken && repoUrl.includes('github.com') && !repoUrl.includes('@')) {
+        cloneUrl = repoUrl.replace('https://github.com/', `https://x-access-token:${githubToken}@github.com/`);
+      }
+    } catch {
+      // Ignore if DB not ready
+    }
+
+    const safeLoggedUrl = cloneUrl.replace(/x-access-token:[^@]+@/, 'x-access-token:***@');
+    console.log(`[Worker] Cloning repository ${safeLoggedUrl} into ${targetDir}...`);
     // Shallow clone to optimize bandwidth and speed
     const cloneArgs = ['clone', '--depth', '1'];
     if (branch) {
       cloneArgs.push('--branch', branch);
     }
-    cloneArgs.push(repoUrl, targetDir);
+    cloneArgs.push(cloneUrl, targetDir);
 
     await execFileAsync('git', cloneArgs, { timeout: 120000 });
 
@@ -133,14 +149,18 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
 
     console.log(`[Worker] Scan job ${scanJobId} finished successfully.`);
   } catch (error: any) {
-    console.error(`[Worker] Scan job ${scanJobId} failed:`, error);
+    const scrubbedError = (error?.message || 'Unknown scan worker error').replace(
+      /x-access-token:[^@]+@/g,
+      'x-access-token:***@'
+    );
+    console.error(`[Worker] Scan job ${scanJobId} failed:`, scrubbedError);
     await db
       .update(schema.scanJobs)
       .set({
         status: 'failed',
         completedAt: new Date(),
         durationMs: Date.now() - startTime,
-        errorMessage: error?.message || 'Unknown scan worker error',
+        errorMessage: scrubbedError,
         updatedAt: new Date(),
       })
       .where(eq(schema.scanJobs.id, scanJobId));

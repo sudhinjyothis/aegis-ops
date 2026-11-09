@@ -53,157 +53,75 @@ export interface SbomComponent {
   usedInProjects: number;
 }
 
-const REFERENCE_SBOM: SbomComponent[] = [
-  {
-    id: 'comp-1',
-    name: 'xz-utils',
-    version: '5.6.1',
-    ecosystem: 'deb',
-    purl: 'pkg:deb/debian/xz-utils@5.6.1?arch=amd64',
-    type: 'Container Base',
-    dependencyPath: 'Transitive via debian:bookworm',
-    isDirect: false,
-    license: 'GPL-2.0+',
-    licenseRisk: 'copyleft',
-    cveAdvisory: {
-      cveId: 'CVE-2024-3094',
-      severity: 'CRITICAL',
-      cvss: 10.0,
-      title: 'Backdoor in upstream xz/liblzma leading to SSH authentication bypass',
-      isBackdoor: true,
-    },
-    usedInProjects: 4,
-  },
-  {
-    id: 'comp-2',
-    name: 'axios',
-    version: '1.6.0',
-    ecosystem: 'npm',
-    purl: 'pkg:npm/axios@1.6.0',
-    type: 'Library',
-    dependencyPath: 'Direct Dependency',
-    isDirect: true,
-    license: 'MIT',
-    licenseRisk: 'permissive',
-    cveAdvisory: {
-      cveId: 'CVE-2023-45857',
-      severity: 'HIGH',
-      cvss: 7.5,
-      title: 'Cross-Site Request Forgery (CSRF) via absolute URL redirection',
-    },
-    usedInProjects: 14,
-  },
-  {
-    id: 'comp-3',
-    name: 'log4j-core',
-    version: '2.17.1',
-    ecosystem: 'mvn',
-    purl: 'pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1',
-    type: 'Framework',
-    dependencyPath: 'Transitive via spring-boot-starter',
-    isDirect: false,
-    license: 'Apache-2.0',
-    licenseRisk: 'permissive',
-    cveAdvisory: {
-      cveId: 'CVE-2022-23305',
-      severity: 'MEDIUM',
-      cvss: 5.3,
-      title: 'SQL injection flaw in JDBCAppender configuration',
-      isPatched: true,
-    },
-    usedInProjects: 3,
-  },
-  {
-    id: 'comp-4',
-    name: 'cryptography',
-    version: '41.0.3',
-    ecosystem: 'pypi',
-    purl: 'pkg:pypi/cryptography@41.0.3',
-    type: 'Library',
-    dependencyPath: 'Transitive via auth0-python',
-    isDirect: false,
-    license: 'Apache-2.0 / BSD',
-    licenseRisk: 'permissive',
-    cveAdvisory: null,
-    usedInProjects: 8,
-  },
-  {
-    id: 'comp-5',
-    name: 'golang.org/x/net',
-    version: 'v0.17.0',
-    ecosystem: 'go',
-    purl: 'pkg:golang/golang.org/x/net@v0.17.0',
-    type: 'Library',
-    dependencyPath: 'Direct Dependency',
-    isDirect: true,
-    license: 'BSD-3-Clause',
-    licenseRisk: 'permissive',
-    cveAdvisory: {
-      cveId: 'CVE-2023-39325',
-      severity: 'HIGH',
-      cvss: 7.5,
-      title: 'HTTP/2 Rapid Reset stream denial of service attack',
-    },
-    usedInProjects: 6,
-  },
-  {
-    id: 'comp-6',
-    name: 'tokio',
-    version: '1.32.0',
-    ecosystem: 'cargo',
-    purl: 'pkg:cargo/tokio@1.32.0',
-    type: 'Framework',
-    dependencyPath: 'Direct Dependency',
-    isDirect: true,
-    license: 'MIT',
-    licenseRisk: 'permissive',
-    cveAdvisory: null,
-    usedInProjects: 2,
-  },
-  {
-    id: 'comp-7',
-    name: 'requests',
-    version: '2.31.0',
-    ecosystem: 'pypi',
-    purl: 'pkg:pypi/requests@2.31.0',
-    type: 'Library',
-    dependencyPath: 'Transitive via celery',
-    isDirect: false,
-    license: 'Apache-2.0',
-    licenseRisk: 'permissive',
-    cveAdvisory: null,
-    usedInProjects: 11,
-  },
-  {
-    id: 'comp-8',
-    name: 'express',
-    version: '4.18.2',
-    ecosystem: 'npm',
-    purl: 'pkg:npm/express@4.18.2',
-    type: 'Framework',
-    dependencyPath: 'Direct Dependency',
-    isDirect: true,
-    license: 'MIT',
-    licenseRisk: 'permissive',
-    cveAdvisory: {
-      cveId: 'CVE-2024-29041',
-      severity: 'MEDIUM',
-      cvss: 6.1,
-      title: 'Open redirect in res.location and res.redirect URL sanitization',
-    },
-    usedInProjects: 12,
-  },
-];
-
-export function SbomExplorerClient() {
-  const [components] = useState<SbomComponent[]>(REFERENCE_SBOM);
+export function SbomExplorerClient({ initialComponents = [] }: { initialComponents?: SbomComponent[] }) {
+  const [components] = useState<SbomComponent[]>(initialComponents);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEcosystem, setSelectedEcosystem] = useState<string>('ALL');
   const [licenseFilter, setLicenseFilter] = useState<string>('all');
   const [vulnFilter, setVulnFilter] = useState<string>('all');
-  const [selectedComp, setSelectedComp] = useState<SbomComponent>(REFERENCE_SBOM[0]);
+  const [selectedComp, setSelectedComp] = useState<SbomComponent | null>(initialComponents[0] || null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isReindexing, setIsReindexing] = useState(false);
+
+  // Dynamic Fleet Telemetry
+  const totalTracked = components.length;
+  const directCount = useMemo(() => components.filter((c) => c.isDirect).length, [components]);
+  const transitiveCount = useMemo(() => components.filter((c) => !c.isDirect).length, [components]);
+  const purlPercent = useMemo(() => {
+    if (components.length === 0) return '100.0';
+    return ((components.filter((c) => !!c.purl).length / components.length) * 100).toFixed(1);
+  }, [components]);
+
+  const vulnComponents = useMemo(
+    () => components.filter((c) => c.cveAdvisory !== null && c.cveAdvisory !== undefined),
+    [components]
+  );
+  const criticalCount = useMemo(
+    () => vulnComponents.filter((c) => c.cveAdvisory?.severity === 'CRITICAL').length,
+    [vulnComponents]
+  );
+  const highCount = useMemo(
+    () => vulnComponents.filter((c) => c.cveAdvisory?.severity === 'HIGH').length,
+    [vulnComponents]
+  );
+  const medCount = useMemo(
+    () => vulnComponents.filter((c) => c.cveAdvisory?.severity === 'MEDIUM').length,
+    [vulnComponents]
+  );
+
+  const permissiveCount = useMemo(
+    () => components.filter((c) => c.licenseRisk === 'permissive').length,
+    [components]
+  );
+  const copyleftCount = useMemo(
+    () => components.filter((c) => c.licenseRisk === 'copyleft').length,
+    [components]
+  );
+  const unknownCount = useMemo(
+    () => components.filter((c) => c.licenseRisk === 'unknown').length,
+    [components]
+  );
+
+  const permissivePct = components.length > 0 ? Math.round((permissiveCount / components.length) * 100) : 100;
+  const copyleftPct = components.length > 0 ? Math.round((copyleftCount / components.length) * 100) : 0;
+  const unknownPct = components.length > 0 ? Math.max(0, 100 - permissivePct - copyleftPct) : 0;
+
+  const ecosystemCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      ALL: components.length,
+      npm: 0,
+      pypi: 0,
+      go: 0,
+      mvn: 0,
+      cargo: 0,
+    };
+    for (const comp of components) {
+      if (counts[comp.ecosystem] !== undefined) {
+        counts[comp.ecosystem]++;
+      }
+    }
+    return counts;
+  }, [components]);
 
   // Filtered components
   const filteredComponents = useMemo(() => {
@@ -273,21 +191,9 @@ export function SbomExplorerClient() {
     setIsReindexing(true);
     setTimeout(() => {
       setIsReindexing(false);
-      alert('Fleet SBOM re-indexing initiated across 18 connected repositories.');
+      alert('Fleet SBOM re-indexing initiated across connected repositories.');
     }, 1200);
   };
-
-  const ecosystemCounts = useMemo(() => {
-    const counts: Record<string, number> = {
-      ALL: 1420,
-      npm: 584,
-      pypi: 342,
-      go: 218,
-      mvn: 164,
-      cargo: 112,
-    };
-    return counts;
-  }, []);
 
   return (
     <div className="w-full flex flex-col gap-6 text-[#d4e4fa] pb-16">
@@ -360,9 +266,9 @@ export function SbomExplorerClient() {
                 Total Components Tracked
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-sans text-[28px] font-bold text-[#d4e4fa]">1,420</span>
+                <span className="font-sans text-[28px] font-bold text-[#d4e4fa]">{totalTracked.toLocaleString()}</span>
                 <span className="px-2 py-0.5 rounded bg-[#1c2b3c] text-[#c0c1ff] font-mono text-[10px] border border-[#273647]">
-                  18 Enrolled Repos
+                  {totalTracked > 0 ? 'Fleet Ingested' : '0 Repos Ingested'}
                 </span>
               </div>
             </div>
@@ -372,14 +278,14 @@ export function SbomExplorerClient() {
           </div>
           <div className="mt-4 pt-3 border-t border-[#1c2b3c] font-mono text-[11px] text-[#908fa0] flex items-center justify-between">
             <span>
-              Direct: <strong className="text-[#d4e4fa] font-semibold">312</strong>
+              Direct: <strong className="text-[#d4e4fa] font-semibold">{directCount}</strong>
             </span>
             <span className="text-[#908fa0]">•</span>
             <span>
-              Transitive: <strong className="text-[#d4e4fa] font-semibold">1,108</strong>
+              Transitive: <strong className="text-[#d4e4fa] font-semibold">{transitiveCount}</strong>
             </span>
             <span className="text-[#908fa0]">•</span>
-            <span className="text-[#4edea3] font-semibold">99.4% PURL</span>
+            <span className="text-[#4edea3] font-semibold">{purlPercent}% PURL</span>
           </div>
         </div>
 
@@ -392,26 +298,36 @@ export function SbomExplorerClient() {
                 Vulnerable Packages
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-sans text-[28px] font-bold text-[#ffb4ab]">34</span>
-                <span className="px-2 py-0.5 rounded bg-[#93000a]/40 text-[#ffb4ab] font-mono text-[10px] flex items-center gap-1 border border-[#ffb4ab]/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />
-                  Active Advisories
+                <span className={`font-sans text-[28px] font-bold ${vulnComponents.length > 0 ? 'text-[#ffb4ab]' : 'text-[#4edea3]'}`}>
+                  {vulnComponents.length}
+                </span>
+                <span className={`px-2 py-0.5 rounded font-mono text-[10px] flex items-center gap-1 border ${
+                  vulnComponents.length > 0
+                    ? 'bg-[#93000a]/40 text-[#ffb4ab] border-[#ffb4ab]/30'
+                    : 'bg-[#00885d]/20 text-[#4edea3] border-[#4edea3]/30'
+                }`}>
+                  {vulnComponents.length > 0 && <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />}
+                  {vulnComponents.length} Active Advisories
                 </span>
               </div>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-[#93000a]/20 border border-[#ffb4ab]/30 flex items-center justify-center text-[#ffb4ab]">
-              <ShieldAlert className="w-5 h-5 text-[#ffb4ab]" />
+            <div className={`w-9 h-9 rounded-lg border flex items-center justify-center ${
+              vulnComponents.length > 0
+                ? 'bg-[#93000a]/20 border-[#ffb4ab]/30 text-[#ffb4ab]'
+                : 'bg-[#1c2b3c] border-[#273647] text-[#4edea3]'
+            }`}>
+              <ShieldAlert className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-4 pt-3 border-t border-[#1c2b3c] flex items-center gap-2">
             <span className="px-2 py-0.5 rounded bg-[#93000a]/50 text-[#ffb4ab] font-mono text-[10px] border border-[#ffb4ab]/30">
-              6 Critical
+              {criticalCount} Critical
             </span>
             <span className="px-2 py-0.5 rounded bg-[#1c2b3c] text-[#f97316] font-mono text-[10px] border border-[#f97316]/30">
-              14 High
+              {highCount} High
             </span>
             <span className="px-2 py-0.5 rounded bg-[#1c2b3c] text-[#fbbf24] font-mono text-[10px] border border-[#fbbf24]/30">
-              14 Med
+              {medCount} Med
             </span>
           </div>
         </div>
@@ -424,7 +340,7 @@ export function SbomExplorerClient() {
                 License Risk Distribution
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-sans text-[28px] font-bold text-[#4edea3]">85%</span>
+                <span className="font-sans text-[28px] font-bold text-[#4edea3]">{permissivePct}%</span>
                 <span className="font-sans text-[14px] text-[#c7c4d7] font-medium">Permissive</span>
               </div>
             </div>
@@ -436,22 +352,22 @@ export function SbomExplorerClient() {
           {/* Segmented Bar */}
           <div className="mt-3 flex flex-col gap-1.5">
             <div className="h-2 w-full rounded-full bg-[#1c2b3c] flex overflow-hidden">
-              <div className="bg-[#4edea3] h-full" style={{ width: '85%' }} title="85% Permissive" />
-              <div className="bg-[#f97316] h-full" style={{ width: '12%' }} title="12% Copyleft" />
-              <div className="bg-[#908fa0] h-full" style={{ width: '3%' }} title="3% Unknown" />
+              <div className="bg-[#4edea3] h-full transition-all" style={{ width: `${permissivePct}%` }} title={`${permissivePct}% Permissive`} />
+              <div className="bg-[#f97316] h-full transition-all" style={{ width: `${copyleftPct}%` }} title={`${copyleftPct}% Copyleft`} />
+              <div className="bg-[#908fa0] h-full transition-all" style={{ width: `${unknownPct}%` }} title={`${unknownPct}% Unknown`} />
             </div>
             <div className="flex items-center justify-between font-mono text-[10px] text-[#908fa0]">
               <span className="flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                1,207 Permissive
+                {permissiveCount} Permissive
               </span>
               <span className="flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#f97316]" />
-                170 Copyleft
+                {copyleftCount} Copyleft
               </span>
               <span className="flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
-                43 Unknown
+                {unknownCount} Unknown
               </span>
             </div>
           </div>
@@ -502,8 +418,8 @@ export function SbomExplorerClient() {
                 className="appearance-none h-9 pl-3 pr-8 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px] cursor-pointer focus:outline-none transition-colors"
               >
                 <option value="all">All Statuses</option>
-                <option value="vulnerable">Vulnerable Only (34)</option>
-                <option value="clean">Clean (1,386)</option>
+                <option value="vulnerable">Vulnerable Only ({vulnComponents.length})</option>
+                <option value="clean">Clean ({components.length - vulnComponents.length})</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-[#908fa0] absolute right-2.5 top-3 pointer-events-none" />
             </div>
@@ -513,12 +429,12 @@ export function SbomExplorerClient() {
         {/* Ecosystem Pill Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
           {[
-            { key: 'ALL', label: 'All', badge: '1,420' },
-            { key: 'npm', label: 'Node.js', tag: 'npm', color: 'text-red-400', badge: '584' },
-            { key: 'pypi', label: 'Python', tag: 'pypi', color: 'text-blue-400', badge: '342' },
-            { key: 'go', label: 'Go Modules', tag: 'go', color: 'text-cyan-400', badge: '218' },
-            { key: 'mvn', label: 'Maven', tag: 'mvn', color: 'text-amber-400', badge: '164' },
-            { key: 'cargo', label: 'Rust', tag: 'cargo', color: 'text-orange-400', badge: '112' },
+            { key: 'ALL', label: 'All', badge: ecosystemCounts.ALL },
+            { key: 'npm', label: 'Node.js', tag: 'npm', color: 'text-red-400', badge: ecosystemCounts.npm },
+            { key: 'pypi', label: 'Python', tag: 'pypi', color: 'text-blue-400', badge: ecosystemCounts.pypi },
+            { key: 'go', label: 'Go Modules', tag: 'go', color: 'text-cyan-400', badge: ecosystemCounts.go },
+            { key: 'mvn', label: 'Maven', tag: 'mvn', color: 'text-amber-400', badge: ecosystemCounts.mvn },
+            { key: 'cargo', label: 'Rust', tag: 'cargo', color: 'text-orange-400', badge: ecosystemCounts.cargo },
           ].map((tab) => {
             const isActive = selectedEcosystem === tab.key;
             return (
@@ -576,16 +492,48 @@ export function SbomExplorerClient() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c2b3c]">
-              {filteredComponents.map((comp) => {
-                const isSelected = selectedComp.id === comp.id;
-                return (
-                  <tr
-                    key={comp.id}
-                    onClick={() => setSelectedComp(comp)}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-[#1c2b3c]/60' : 'hover:bg-[#122131]'
-                    }`}
-                  >
+              {filteredComponents.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-16 text-center">
+                    <div className="flex flex-col items-center justify-center max-w-md mx-auto text-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-[#122131] border border-[#1c2b3c] flex items-center justify-center text-[#908fa0]">
+                        <Layers className="w-6 h-6 text-[#908fa0]" />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <h3 className="font-sans text-[15px] font-semibold text-[#d4e4fa]">
+                          {components.length === 0
+                            ? 'No SBOM components ingested yet'
+                            : 'No components match your search filters'}
+                        </h3>
+                        <p className="font-sans text-[12px] text-[#908fa0] leading-relaxed">
+                          {components.length === 0
+                            ? 'Software Bill of Materials (SBOM) telemetry will populate automatically once SCA or container dependency scans run against your enrolled repositories.'
+                            : 'Try adjusting your search query, ecosystem filter, or license compliance filters above.'}
+                        </p>
+                      </div>
+                      {components.length === 0 && (
+                        <Link
+                          href="/projects"
+                          className="mt-2 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-semibold transition-all"
+                        >
+                          <GitBranch className="w-3.5 h-3.5" />
+                          <span>View Connected Repositories</span>
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredComponents.map((comp) => {
+                  const isSelected = selectedComp?.id === comp.id;
+                  return (
+                    <tr
+                      key={comp.id}
+                      onClick={() => setSelectedComp(comp)}
+                      className={`cursor-pointer transition-colors ${
+                        isSelected ? 'bg-[#1c2b3c]/60' : 'hover:bg-[#122131]'
+                      }`}
+                    >
                     {/* Component & Version */}
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2.5">
@@ -728,7 +676,8 @@ export function SbomExplorerClient() {
                     </td>
                   </tr>
                 );
-              })}
+              })
+            )}
             </tbody>
           </table>
         </div>
@@ -740,7 +689,7 @@ export function SbomExplorerClient() {
               Rows per page: <strong className="text-[#d4e4fa]">25</strong>
             </span>
             <span>•</span>
-            <span>Page 1 of 57</span>
+            <span>Page 1 of {Math.max(1, Math.ceil(filteredComponents.length / 25))}</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -753,17 +702,10 @@ export function SbomExplorerClient() {
             <span className="px-2.5 py-1 rounded-lg bg-[#8083ff] text-[#0d0096] font-mono text-[11px] font-bold">
               1
             </span>
-            <button className="px-2.5 py-1 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px]">
-              2
-            </button>
-            <button className="px-2.5 py-1 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px]">
-              3
-            </button>
-            <span className="text-[#908fa0] px-1 font-mono text-[11px]">...</span>
-            <button className="px-2.5 py-1 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px]">
-              57
-            </button>
-            <button className="p-1.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c] text-[#d4e4fa]">
+            <button
+              disabled
+              className="p-1.5 rounded-lg bg-[#122131] border border-[#1c2b3c] text-[#908fa0] disabled:opacity-40"
+            >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -771,105 +713,106 @@ export function SbomExplorerClient() {
       </section>
 
       {/* QUICK INSPECTION TELEMETRY DRAWER */}
-      <section className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        {/* Dependency Graph Pathway (2 cols) */}
-        <div className="xl:col-span-2 rounded-xl bg-[#0d1c2d] border border-[#1c2b3c] p-5 flex flex-col gap-4 shadow-sm">
-          <div className="flex items-center justify-between pb-2 border-b border-[#1c2b3c]">
-            <div className="flex items-center gap-2">
-              <Network className="w-4 h-4 text-[#8083ff]" />
-              <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">
-                Transitive Resolution Pathway
-              </span>
-            </div>
-            <span className="font-mono text-[11px] text-[#908fa0]">
-              Selected: <strong className="text-[#c0c1ff]">{selectedComp.name}@{selectedComp.version}</strong>
-            </span>
-          </div>
-
-          {/* Visual Dependency Tree Graph */}
-          <div className="p-4 rounded-lg bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7] flex flex-col gap-2 overflow-x-auto">
-            <div className="flex items-center gap-2">
-              <span className="text-[#4edea3]">api-gateway:latest</span>
-              <span className="text-[#908fa0]">&rarr;</span>
-              <span className="text-[#d4e4fa] font-medium">Dockerfile.prod</span>
-            </div>
-            <div className="flex items-center gap-2 pl-4">
-              <span className="text-[#908fa0]">└─</span>
-              <span className="text-[#c7c4d7]">base: debian:bookworm-slim</span>
-              <span className="text-[#908fa0]">&rarr;</span>
-              <span className="text-[#908fa0] text-[10px]">(glibc 2.36)</span>
-            </div>
-            <div className="flex items-center gap-2 pl-8">
-              <span className="text-[#908fa0]">└─</span>
-              <span className="text-[#f97316]">{selectedComp.name}@{selectedComp.version}</span>
-              <span className="text-[#908fa0]">&rarr;</span>
-              {selectedComp.cveAdvisory ? (
-                <span className="text-[#ffb4ab] font-semibold flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />
-                  {selectedComp.cveAdvisory.cveId} (CVSS {selectedComp.cveAdvisory.cvss.toFixed(1)})
-                </span>
-              ) : (
-                <span className="text-[#4edea3] flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Clean (0 known vulnerabilities)
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px] font-sans text-[#c7c4d7] pt-1">
-            <span>
-              Remediation candidate available: Upgrade base layer to{' '}
-              <code className="text-[#4edea3] font-mono px-1.5 py-0.5 rounded bg-[#1c2b3c]">
-                debian:bookworm-20240408-slim
-              </code>
-            </span>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => alert(`Auto-Fix PR queued for ${selectedComp.name}!`)}
-              className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[11px] font-semibold h-8 px-3"
-            >
-              Open Auto-Fix PR
-            </Button>
-          </div>
-        </div>
-
-        {/* Compliance & Attestation Widget */}
-        <div className="rounded-xl bg-[#0d1c2d] border border-[#1c2b3c] p-5 flex flex-col justify-between shadow-sm">
-          <div className="flex flex-col gap-2">
+      {selectedComp ? (
+        <section className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          {/* Dependency Graph Pathway (2 cols) */}
+          <div className="xl:col-span-2 rounded-xl bg-[#0d1c2d] border border-[#1c2b3c] p-5 flex flex-col gap-4 shadow-sm">
             <div className="flex items-center justify-between pb-2 border-b border-[#1c2b3c]">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#4edea3]" />
+                <Network className="w-4 h-4 text-[#8083ff]" />
                 <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">
-                  Attestation &amp; Provenance
+                  Transitive Resolution Pathway
                 </span>
               </div>
-              <span className="font-mono text-[10px] text-[#4edea3] bg-[#00885d]/30 px-2 py-0.5 rounded border border-[#4edea3]/40">
-                SLSA L3
+              <span className="font-mono text-[11px] text-[#908fa0]">
+                Selected: <strong className="text-[#c0c1ff]">{selectedComp.name}@{selectedComp.version}</strong>
               </span>
             </div>
-            <p className="font-sans text-[12px] text-[#c7c4d7] leading-relaxed">
-              Cryptographically signed in-toto attestations recorded via Cosign and Rekor public ledger.
-            </p>
+
+            {/* Visual Dependency Tree Graph */}
+            <div className="p-4 rounded-lg bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7] flex flex-col gap-2 overflow-x-auto">
+              <div className="flex items-center gap-2">
+                <span className="text-[#4edea3]">root-module</span>
+                <span className="text-[#908fa0]">&rarr;</span>
+                <span className="text-[#d4e4fa] font-medium">{selectedComp.dependencyPath}</span>
+              </div>
+              <div className="flex items-center gap-2 pl-4">
+                <span className="text-[#908fa0]">└─</span>
+                <span className="text-[#f97316]">{selectedComp.name}@{selectedComp.version}</span>
+                <span className="text-[#908fa0]">&rarr;</span>
+                {selectedComp.cveAdvisory ? (
+                  <span className="text-[#ffb4ab] font-semibold flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />
+                    {selectedComp.cveAdvisory.cveId} (CVSS {selectedComp.cveAdvisory.cvss.toFixed(1)})
+                  </span>
+                ) : (
+                  <span className="text-[#4edea3] flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Clean (0 known vulnerabilities)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px] font-sans text-[#c7c4d7] pt-1">
+              <span className="font-mono text-[11px] text-[#908fa0]">
+                PURL: <code className="text-[#4edea3] px-1.5 py-0.5 rounded bg-[#1c2b3c]">{selectedComp.purl}</code>
+              </span>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => alert(`Dependency telemetry exported for ${selectedComp.name}!`)}
+                className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[11px] font-semibold h-8 px-3"
+              >
+                Export Component Spec
+              </Button>
+            </div>
           </div>
 
-          <div className="flex flex-col gap-2 mt-4 pt-3 border-t border-[#1c2b3c] font-mono text-[11px]">
-            <div className="flex items-center justify-between">
-              <span className="text-[#908fa0]">Signer Key:</span>
-              <span className="text-[#d4e4fa] truncate max-w-[160px]">cosign@aegisops.internal</span>
+          {/* Compliance & Attestation Widget */}
+          <div className="rounded-xl bg-[#0d1c2d] border border-[#1c2b3c] p-5 flex flex-col justify-between shadow-sm">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between pb-2 border-b border-[#1c2b3c]">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#4edea3]" />
+                  <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">
+                    Attestation &amp; Provenance
+                  </span>
+                </div>
+                <span className="font-mono text-[10px] text-[#4edea3] bg-[#00885d]/30 px-2 py-0.5 rounded border border-[#4edea3]/40">
+                  SLSA L3
+                </span>
+              </div>
+              <p className="font-sans text-[12px] text-[#c7c4d7] leading-relaxed">
+                Cryptographically signed in-toto attestations recorded via Cosign and Rekor public ledger.
+              </p>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[#908fa0]">Rekor Entry ID:</span>
-              <span className="text-[#c0c1ff] truncate max-w-[160px]">242f5e...8a91b2</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[#908fa0]">Timestamp:</span>
-              <span className="text-[#d4e4fa]">2024-05-18 14:28:02 UTC</span>
+
+            <div className="flex flex-col gap-2 mt-4 pt-3 border-t border-[#1c2b3c] font-mono text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="text-[#908fa0]">License:</span>
+                <span className="text-[#d4e4fa] truncate max-w-[160px]">{selectedComp.license}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#908fa0]">Ecosystem:</span>
+                <span className="text-[#c0c1ff] truncate max-w-[160px] uppercase">{selectedComp.ecosystem}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#908fa0]">Risk Classification:</span>
+                <span className="text-[#d4e4fa] uppercase">{selectedComp.licenseRisk}</span>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : (
+        <section className="rounded-xl bg-[#0d1c2d] border border-[#1c2b3c] p-8 flex flex-col items-center justify-center text-center gap-2 shadow-sm">
+          <Network className="w-8 h-8 text-[#908fa0] opacity-50" />
+          <span className="font-sans text-[13px] font-medium text-[#d4e4fa]">No Component Selected</span>
+          <span className="font-sans text-[11px] text-[#908fa0] max-w-md">
+            Select a software component from the inventory catalog above to inspect its transitive resolution pathway, dependency tree, and SLSA provenance attestation.
+          </span>
+        </section>
+      )}
     </div>
   );
 }

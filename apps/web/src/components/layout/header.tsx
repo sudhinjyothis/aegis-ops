@@ -24,7 +24,7 @@ interface HeaderProps {
 export function Header({
   title,
   subtitle,
-  criticalCount = 3,
+  criticalCount = 0,
   actions,
 }: HeaderProps) {
   return (
@@ -37,7 +37,7 @@ export function Header({
           className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0d1c2d] hover:bg-[#1c2b3c] text-[#d4e4fa] border border-[#1c2b3c] transition-colors"
         >
           <Building2 className="w-4 h-4 text-[#c0c1ff]" />
-          <span className="font-sans text-[13px] font-semibold">Acme Corp Security</span>
+          <span className="font-sans text-[13px] font-semibold">AegisOps Security</span>
           <ChevronDown className="w-3.5 h-3.5 text-[#908fa0]" />
         </button>
 

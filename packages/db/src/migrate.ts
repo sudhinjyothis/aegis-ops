@@ -97,6 +97,15 @@ async function runManualMigration() {
       CREATE INDEX IF NOT EXISTS findings_tool_idx ON findings (tool_id);
     `);
 
+    // 5. System Settings (e.g. GitHub tokens, integration keys)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS system_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
     await client.query('COMMIT');
     console.log('Database initialization completed successfully.');
   } catch (error) {

@@ -9,6 +9,7 @@ import {
   XCircle,
   CheckCircle2,
   AlertTriangle,
+  AlertCircle,
   Clock,
   Cpu,
   Search,
@@ -29,6 +30,7 @@ import {
   Activity,
   HardDrive,
   Radio,
+  Radar,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,137 +44,102 @@ export interface LogLine {
   highlightMeta?: string;
 }
 
-const INITIAL_LOGS: LogLine[] = [
-  {
-    id: 1,
-    timestamp: '2025-05-18T14:22:01.104Z',
-    level: 'INFO',
-    text: 'Initializing AegisOps scanner runner container v1.8.4 on worker-node-us-east-1a...',
-  },
-  {
-    id: 2,
-    timestamp: '2025-05-18T14:22:01.320Z',
-    level: 'INFO',
-    text: 'Runner workspace allocated: /tmp/scans/job-98241 (cgroup limit: 4096MB memory, 2000m cpu)',
-  },
-  {
-    id: 3,
-    timestamp: '2025-05-18T14:22:01.890Z',
-    level: 'GIT',
-    text: 'Cloning https://github.com/acme-corp/payment-gateway-api.git (commit: 4a9b1c8, ref: refs/pull/42/merge)...',
-  },
-  {
-    id: 4,
-    timestamp: '2025-05-18T14:22:02.692Z',
-    level: 'GIT',
-    text: 'Cloned in 802ms. HEAD at 4a9b1c8 "feat: add stripe checkout webhook handler"',
-  },
-  {
-    id: 5,
-    timestamp: '2025-05-18T14:22:02.710Z',
-    level: 'PIPELINE',
-    text: 'Starting Stage 1: Gitleaks Secret Detection (v8.18.2)...',
-  },
-  {
-    id: 6,
-    timestamp: '2025-05-18T14:22:03.112Z',
-    level: 'GITLEAKS',
-    text: 'Executing command: `gitleaks detect --source=. --report-format=sarif --report-path=/tmp/scans/job-98241/gitleaks-result.sarif --verbose`',
-  },
-  {
-    id: 7,
-    timestamp: '2025-05-18T14:22:03.921Z',
-    level: 'GITLEAKS',
-    text: 'Scanning 142 commits... [CRITICAL] 2 leaks detected!',
-    isError: true,
-  },
-  {
-    id: 8,
-    timestamp: '2025-05-18T14:22:03.945Z',
-    level: 'FAIL',
-    text: 'Rule: AWS_ACCESS_KEY_ID_EXPOSED | File: config/credentials.py:42 | Secret entropy: 4.82',
-    isError: true,
-    highlightMeta: 'AWS_ACCESS_KEY_ID_EXPOSED',
-  },
-  {
-    id: 9,
-    timestamp: '2025-05-18T14:22:03.960Z',
-    level: 'FAIL',
-    text: 'Rule: STRIPE_SECRET_KEY_EXPOSED | File: services/billing.py:18 | Match: sk_live_***',
-    isError: true,
-    highlightMeta: 'STRIPE_SECRET_KEY_EXPOSED',
-  },
-  {
-    id: 10,
-    timestamp: '2025-05-18T14:22:03.980Z',
-    level: 'GITLEAKS',
-    text: 'Wrote 2 findings to /tmp/scans/job-98241/gitleaks-result.sarif (14,336 bytes). Exit code 1 (Tripwire triggered).',
-  },
-  {
-    id: 11,
-    timestamp: '2025-05-18T14:22:04.015Z',
-    level: 'PIPELINE',
-    text: 'Starting Stage 2: Trivy SCA & Dependency Scanner (v0.51.0)...',
-  },
-  {
-    id: 12,
-    timestamp: '2025-05-18T14:22:04.180Z',
-    level: 'TRIVY',
-    text: 'Downloading vulnerability database update from ghcr.io/aquasecurity/trivy-db:2... [OK]',
-  },
-  {
-    id: 13,
-    timestamp: '2025-05-18T14:22:08.410Z',
-    level: 'TRIVY',
-    text: 'DB checksum verified: sha256:7f91a0b3... Loaded 284,912 advisory definitions.',
-  },
-  {
-    id: 14,
-    timestamp: '2025-05-18T14:22:09.102Z',
-    level: 'TRIVY',
-    text: 'Scanning package-lock.json for known CVEs...',
-  },
-  {
-    id: 15,
-    timestamp: '2025-05-18T14:22:15.540Z',
-    level: 'TRIVY',
-    text: 'Evaluating dependency tree: 428 packages (312 evaluated, 116 remaining)...',
-  },
-  {
-    id: 16,
-    timestamp: '2025-05-18T14:22:20.110Z',
-    level: 'STREAM',
-    text: 'Checking golang.org/x/net@v0.16.0 against CVE-2023-44487 (HTTP/2 Rapid Reset)...',
-  },
-  {
-    id: 17,
-    timestamp: '2025-05-18T14:22:22.045Z',
-    level: 'STREAM',
-    text: 'Querying FIRST.org EPSS API (Batch 1/3)... Current EPSS: 0.942 (Percentile 99.2%)',
-  },
-  {
-    id: 18,
-    timestamp: '2025-05-18T14:22:22.950Z',
-    level: 'TRIVY',
-    text: '>> Processing direct dependency express@4.18.2...',
-  },
-  {
-    id: 19,
-    timestamp: '2025-05-18T14:22:23.100Z',
-    level: 'TRIVY',
-    text: 'Computing transitive dependency graph for @azure/core-http...',
-  },
-];
 
-export function ScanJobConsole() {
-  const [elapsed, setElapsed] = useState(45);
+export function ScanJobConsole({ job }: { job?: any }) {
+  if (!job) {
+    return (
+      <div className="w-full flex flex-col items-center justify-center py-24 bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl text-center p-8 shadow-xl">
+        <Radar className="w-12 h-12 text-[#8083ff] mb-3 animate-pulse" />
+        <h2 className="font-sans text-[18px] font-bold text-[#d4e4fa]">
+          No Scan Jobs Recorded Yet
+        </h2>
+        <p className="font-mono text-[12px] text-[#908fa0] max-w-md mt-1 mb-4 leading-relaxed">
+          No security scan jobs have been dispatched yet. Enroll a repository and trigger a scan to inspect live container execution, terminal stream logs, and SARIF normalization.
+        </p>
+        <Link
+          href="/projects"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-bold transition-all shadow-md"
+        >
+          <Zap className="w-4 h-4 fill-current" />
+          <span>Go to Connected Repositories</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const generatedLogs: LogLine[] = useMemo(() => {
+    if (!job) return [];
+    const jobLogs: LogLine[] = [
+      {
+        id: 1,
+        timestamp: job.startedAt ? new Date(job.startedAt).toISOString() : new Date().toISOString(),
+        level: 'INFO',
+        text: `Initializing AegisOps unprivileged runner container for job #${job.id}...`,
+      },
+      {
+        id: 2,
+        timestamp: job.startedAt ? new Date(job.startedAt).toISOString() : new Date().toISOString(),
+        level: 'GIT',
+        text: `Target: ${job.project?.name || 'monitored-repo'} (Branch: ${job.branch || 'main'}, Commit: ${job.commitSha?.slice(0, 7) || 'HEAD'})`,
+      },
+      {
+        id: 3,
+        timestamp: job.startedAt ? new Date(job.startedAt).toISOString() : new Date().toISOString(),
+        level: 'PIPELINE',
+        text: `Executing Scanner Engine: [${job.toolId?.toUpperCase()}] in isolated workspace /tmp/aegisops-scans/job-${job.id}`,
+      },
+    ];
+
+    if (job.status === 'running') {
+      jobLogs.push({
+        id: 4,
+        timestamp: new Date().toISOString(),
+        level: 'STREAM',
+        text: `Scanner worker actively executing ${job.toolId}...`,
+      });
+    } else if (job.status === 'completed') {
+      jobLogs.push(
+        {
+          id: 4,
+          timestamp: job.completedAt ? new Date(job.completedAt).toISOString() : new Date().toISOString(),
+          level: 'INFO',
+          text: `Scan execution completed in ${job.durationMs || 0}ms. Found ${job.findingsCount || 0} finding(s).`,
+        },
+        {
+          id: 5,
+          timestamp: job.completedAt ? new Date(job.completedAt).toISOString() : new Date().toISOString(),
+          level: 'PIPELINE',
+          text: `Normalized findings into OASIS SARIF v2.1.0 and deduplicated into PostgreSQL.`,
+        }
+      );
+    } else if (job.status === 'failed') {
+      jobLogs.push({
+        id: 4,
+        timestamp: job.completedAt ? new Date(job.completedAt).toISOString() : new Date().toISOString(),
+        level: 'FAIL',
+        text: `Execution failed: ${job.errorMessage || 'Scan worker error'}`,
+        isError: true,
+      });
+    }
+
+    return jobLogs;
+  }, [job]);
+
+  const [elapsed, setElapsed] = useState(job.durationMs ? Math.round(job.durationMs / 1000) : 0);
   const [autoScroll, setAutoScroll] = useState(true);
   const [wordWrap, setWordWrap] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [copied, setCopied] = useState(false);
-  const [status, setStatus] = useState<'RUNNING' | 'HALTED' | 'COMPLETED'>('RUNNING');
-  const [logs, setLogs] = useState<LogLine[]>(INITIAL_LOGS);
+  const [status, setStatus] = useState<'RUNNING' | 'HALTED' | 'COMPLETED'>(
+    job.status === 'running' ? 'RUNNING' : 'COMPLETED'
+  );
+  const [logs, setLogs] = useState<LogLine[]>(generatedLogs);
   const terminalEndRef = useRef<HTMLDivElement>(null);
+
+  const scanIdDisplay = job?.id ? `#SCAN-${job.id.slice(0, 8)}` : '#SCAN-LIVE';
+  const repoNameDisplay = job?.project?.name || 'monitored-repo';
+  const branchDisplay = job?.branch || 'main';
+  const triggerDisplay = job?.trigger ? job.trigger.replace('_', ' ').toUpperCase() : 'MANUAL SCAN';
 
   // Timer simulation
   useEffect(() => {
@@ -231,7 +198,7 @@ export function ScanJobConsole() {
   const handleRerun = () => {
     setStatus('RUNNING');
     setElapsed(0);
-    setLogs(INITIAL_LOGS);
+    setLogs(generatedLogs);
   };
 
   const handleDownloadLog = () => {
@@ -240,7 +207,7 @@ export function ScanJobConsole() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `scan-98241-diagnostic.log`;
+    a.download = `${scanIdDisplay.replace('#', '')}-diagnostic.log`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -259,9 +226,9 @@ export function ScanJobConsole() {
           </Link>
           <span className="text-[#908fa0]">/</span>
           <span className="text-[#d4e4fa] font-semibold flex items-center gap-2">
-            <span className="font-mono text-[#c0c1ff]">#SCAN-98241</span>
+            <span className="font-mono text-[#c0c1ff]">{scanIdDisplay}</span>
             <span className="text-[10px] px-2 py-0.5 rounded bg-[#1c2b3c] text-[#c7c4d7] uppercase font-mono border border-[#273647]">
-              Pull Request Gate
+              {triggerDisplay}
             </span>
           </span>
         </div>
@@ -294,7 +261,7 @@ export function ScanJobConsole() {
             <div className="flex items-center gap-2">
               <span className="font-mono text-[13px] font-bold text-[#c0c1ff] bg-[#1c2b3c] px-3 py-1 rounded shadow-sm border border-[#273647] flex items-center gap-1.5">
                 <FileCode className="w-4 h-4 text-[#8083ff]" />
-                #SCAN-98241
+                {scanIdDisplay}
               </span>
 
               {/* Status Badge */}
@@ -342,32 +309,21 @@ export function ScanJobConsole() {
           <div className="flex items-center gap-3 flex-wrap font-sans text-[12px] text-[#c7c4d7]">
             <div className="flex items-center gap-1.5 bg-[#122131] px-2.5 py-1 rounded border border-[#1c2b3c]">
               <GitBranch className="w-3.5 h-3.5 text-[#4edea3]" />
-              <span className="text-[#d4e4fa] font-medium">Triggered via GitHub Webhook:</span>
-              <span className="text-[#c0c1ff] font-medium hover:underline cursor-pointer">
-                PR #42
-              </span>
-              <span className="text-[#908fa0]">(&quot;feat: add stripe checkout&quot;)</span>
+              <span className="text-[#d4e4fa] font-medium">{repoNameDisplay}</span>
+              <span className="text-[#908fa0]">({branchDisplay})</span>
             </div>
 
             <div className="flex items-center gap-2 text-[#908fa0] font-mono text-[11px]">
-              <span>by</span>
-              <div className="flex items-center gap-1 text-[#d4e4fa]">
-                <span className="w-4 h-4 rounded-full bg-[#1c2b3c] text-[10px] flex items-center justify-center font-bold">
-                  @
-                </span>
-                <span>developer</span>
-              </div>
-              <span>•</span>
-              <div className="flex items-center gap-1 text-[#d4e4fa]">
-                <span className="text-[#908fa0]">main</span>
-                <span className="text-[#908fa0]">&larr;</span>
-                <span className="text-[#4edea3]">feat/stripe-checkout</span>
-              </div>
-              <span>•</span>
-              <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#1c2b3c] text-[#d4e4fa]">
-                <span className="text-[#908fa0]">sha:</span>
-                <span className="text-[#c0c1ff]">4a9b1c8</span>
-              </div>
+              <span>Trigger: <strong className="text-[#c0c1ff]">{triggerDisplay}</strong></span>
+              {job?.commitSha && (
+                <>
+                  <span>•</span>
+                  <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#1c2b3c] text-[#d4e4fa]">
+                    <span className="text-[#908fa0]">sha:</span>
+                    <span className="text-[#c0c1ff]">{job.commitSha.slice(0, 7)}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -396,15 +352,17 @@ export function ScanJobConsole() {
             </Button>
           )}
 
-          <a
-            href="https://github.com/acme-corp/payment-gateway-api/pull/42"
-            target="_blank"
-            rel="noreferrer"
-            className="h-8 px-3 rounded bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] text-[#c7c4d7] hover:text-[#d4e4fa] font-mono text-[11px] flex items-center gap-1.5 transition-colors"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>PR Checks</span>
-          </a>
+          {job.project?.repoUrl && (
+            <a
+              href={job.project.repoUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="h-8 px-3 rounded bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] text-[#c7c4d7] hover:text-[#d4e4fa] font-mono text-[11px] flex items-center gap-1.5 transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Repository</span>
+            </a>
+          )}
         </div>
       </div>
 
@@ -421,7 +379,9 @@ export function ScanJobConsole() {
                   Pipeline Stages
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-[#908fa0]">2/5 Completed</span>
+              <span className="font-mono text-[11px] text-[#908fa0]">
+                {job.status === 'completed' ? 'All Completed' : job.status === 'failed' ? 'Failed' : 'In Progress'}
+              </span>
             </div>
 
             {/* Vertical Connected Stepper */}
@@ -438,171 +398,148 @@ export function ScanJobConsole() {
                     <span className="font-sans text-[13px] font-semibold text-[#d4e4fa]">
                       1. Git Clone
                     </span>
-                    <span className="font-mono text-[11px] text-[#4edea3]">0.8s</span>
+                    <span className="font-mono text-[11px] text-[#4edea3]">
+                      {job.durationMs ? `${(job.durationMs / 1000).toFixed(1)}s` : 'OK'}
+                    </span>
                   </div>
                   <div className="flex flex-col gap-0.5 mt-1 font-mono text-[10px] text-[#908fa0]">
-                    <span className="truncate">acme-corp/payment-gateway-api</span>
+                    <span className="truncate">{repoNameDisplay}</span>
                     <div className="flex items-center gap-2">
-                      <span>depth: 50</span>
+                      <span>branch: {branchDisplay}</span>
                       <span>•</span>
-                      <span className="text-[#c0c1ff]">SHA 4a9b1c8</span>
+                      <span className="text-[#c0c1ff]">SHA {job.commitSha ? job.commitSha.slice(0, 7) : 'HEAD'}</span>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* STAGE 2: Gitleaks Execution */}
+              {/* STAGE 2: Scanner Execution */}
               <div className="relative flex items-start gap-3 pb-4">
-                <div className="relative z-10 w-6 h-6 rounded-full bg-[#93000a]/40 border border-[#ffb4ab]/40 flex items-center justify-center shrink-0 text-[#ffb4ab]">
-                  <AlertTriangle className="w-3.5 h-3.5" />
+                <div
+                  className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+                    job.status === 'completed'
+                      ? (job.findingsCount ?? 0) > 0
+                        ? 'bg-[#93000a]/40 border-[#ffb4ab]/40 text-[#ffb4ab]'
+                        : 'bg-[#122131] border-[#4edea3]/40 text-[#4edea3]'
+                      : job.status === 'running'
+                      ? 'bg-[#8083ff]/20 border-[#8083ff]/40 text-[#c0c1ff]'
+                      : job.status === 'failed'
+                      ? 'bg-[#93000a]/40 border-[#ffb4ab]/40 text-[#ffb4ab]'
+                      : 'bg-[#1c2b3c] border-[#273647] text-[#908fa0]'
+                  }`}
+                >
+                  {job.status === 'completed' ? (
+                    (job.findingsCount ?? 0) > 0 ? (
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )
+                  ) : job.status === 'running' ? (
+                    <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : job.status === 'failed' ? (
+                    <AlertCircle className="w-3.5 h-3.5" />
+                  ) : (
+                    <Clock className="w-3.5 h-3.5" />
+                  )}
                 </div>
                 <div className="flex flex-col flex-grow bg-[#122131] p-2.5 rounded-lg border border-[#1c2b3c]">
                   <div className="flex items-center justify-between">
                     <span className="font-sans text-[13px] font-semibold text-[#d4e4fa]">
-                      2. Gitleaks Secret Audit
+                      2. {(job.toolId || 'Gitleaks').toUpperCase()} Scanner
                     </span>
-                    <span className="font-mono text-[11px] text-[#908fa0]">1.2s</span>
+                    <span className="font-mono text-[11px] text-[#908fa0]">
+                      {job.status === 'completed' ? 'Done' : job.status.toUpperCase()}
+                    </span>
                   </div>
                   <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-full bg-[#93000a]/50 text-[#ffb4ab] font-mono text-[10px] font-semibold flex items-center gap-1 border border-[#ffb4ab]/30">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab]" />
-                      2 Secrets Found
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold flex items-center gap-1 border ${
+                        (job.findingsCount ?? 0) > 0
+                          ? 'bg-[#93000a]/50 text-[#ffb4ab] border-[#ffb4ab]/30'
+                          : 'bg-[#00885d]/30 text-[#4edea3] border-[#4edea3]/30'
+                      }`}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                      {job.findingsCount ?? 0} Finding{(job.findingsCount ?? 0) === 1 ? '' : 's'}
                     </span>
-                    <span className="font-mono text-[10px] text-[#908fa0]">142 rules evaluated</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-1.5 font-mono text-[10px] text-[#ffb4ab]">
-                    <span className="px-1.5 py-0.5 rounded bg-[#1c2b3c] border border-[#ffb4ab]/30">
-                      AWS_KEY
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#1c2b3c] border border-[#ffb4ab]/30">
-                      STRIPE_SECRET
-                    </span>
+                    <span className="font-mono text-[10px] text-[#908fa0]">Rootless Container</span>
                   </div>
                 </div>
               </div>
 
-              {/* STAGE 3: Trivy SCA (RUNNING) */}
-              <div className="relative flex items-start gap-3 pb-4">
-                <div className="relative z-10 w-6 h-6 rounded-full bg-[#8083ff]/20 border border-[#8083ff]/40 flex items-center justify-center shrink-0 text-[#c0c1ff] shadow-[0_0_10px_rgba(192,193,255,0.4)]">
-                  <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                </div>
-                <div className="flex flex-col flex-grow bg-[#122131] p-2.5 rounded-lg border border-[#8083ff]/30 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-sans text-[13px] font-semibold text-[#d4e4fa]">
-                        3. Trivy SCA Scanner
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded bg-[#8083ff]/20 text-[#c0c1ff] font-mono text-[9px] font-bold">
-                        RUNNING
-                      </span>
-                    </div>
-                    <span className="font-mono text-[11px] text-[#c0c1ff]">18s</span>
-                  </div>
-                  <p className="font-sans text-[11px] text-[#c7c4d7] mt-1">
-                    Scanning package lockfiles &amp; direct dependencies for known CVEs.
-                  </p>
-                  {/* Progress Bar */}
-                  <div className="flex flex-col gap-1 mt-2">
-                    <div className="flex justify-between font-mono text-[10px] text-[#908fa0]">
-                      <span>Packages Evaluated</span>
-                      <span className="text-[#d4e4fa]">312 / 428 (73%)</span>
-                    </div>
-                    <div className="w-full bg-[#1c2b3c] h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className="bg-[#8083ff] h-full rounded-full transition-all duration-300 shadow-[0_0_8px_rgba(192,193,255,0.6)]"
-                        style={{ width: '73%' }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* STAGE 4: Opengrep SAST (QUEUED) */}
-              <div className="relative flex items-start gap-3 pb-4">
-                <div className="relative z-10 w-6 h-6 rounded-full bg-[#1c2b3c] border border-[#273647] flex items-center justify-center shrink-0 text-[#908fa0]">
-                  <Clock className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex flex-col flex-grow bg-[#122131]/60 p-2.5 rounded-lg border border-[#1c2b3c] opacity-75">
-                  <div className="flex items-center justify-between">
-                    <span className="font-sans text-[13px] font-medium text-[#c7c4d7]">
-                      4. Opengrep SAST
-                    </span>
-                    <span className="font-mono text-[10px] text-[#908fa0]">QUEUED</span>
-                  </div>
-                  <span className="font-mono text-[10px] text-[#908fa0] mt-0.5">
-                    Ruleset: p/owasp-top-10 (AST Analysis)
-                  </span>
-                </div>
-              </div>
-
-              {/* STAGE 5: SARIF Ingestion (QUEUED) */}
+              {/* STAGE 3: SARIF Ingestion & Deduplication */}
               <div className="relative flex items-start gap-3">
-                <div className="relative z-10 w-6 h-6 rounded-full bg-[#1c2b3c] border border-[#273647] flex items-center justify-center shrink-0 text-[#908fa0]">
-                  <FileCode className="w-3.5 h-3.5" />
+                <div
+                  className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+                    job.status === 'completed'
+                      ? 'bg-[#122131] border-[#4edea3]/40 text-[#4edea3]'
+                      : job.status === 'running'
+                      ? 'bg-[#8083ff]/20 border-[#8083ff]/40 text-[#c0c1ff]'
+                      : job.status === 'failed'
+                      ? 'bg-[#93000a]/40 border-[#ffb4ab]/40 text-[#ffb4ab]'
+                      : 'bg-[#1c2b3c] border-[#273647] text-[#908fa0]'
+                  }`}
+                >
+                  {job.status === 'completed' ? (
+                    <FileCode className="w-3.5 h-3.5" />
+                  ) : job.status === 'running' ? (
+                    <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : job.status === 'failed' ? (
+                    <AlertCircle className="w-3.5 h-3.5" />
+                  ) : (
+                    <Clock className="w-3.5 h-3.5" />
+                  )}
                 </div>
-                <div className="flex flex-col flex-grow bg-[#122131]/60 p-2.5 rounded-lg border border-[#1c2b3c] opacity-75">
+                <div className="flex flex-col flex-grow bg-[#122131] p-2.5 rounded-lg border border-[#1c2b3c]">
                   <div className="flex items-center justify-between">
-                    <span className="font-sans text-[13px] font-medium text-[#c7c4d7]">
-                      5. SARIF Ingestion &amp; PR Report
+                    <span className="font-sans text-[13px] font-medium text-[#d4e4fa]">
+                      3. SARIF Ingestion &amp; DB Dedup
                     </span>
-                    <span className="font-mono text-[10px] text-[#908fa0]">QUEUED</span>
+                    <span className="font-mono text-[10px] text-[#908fa0]">
+                      {job.status === 'completed' ? 'STORED' : job.status === 'running' ? 'PROCESSING' : 'PENDING'}
+                    </span>
                   </div>
                   <span className="font-mono text-[10px] text-[#908fa0] mt-0.5">
-                    GitHub Checks API sync &amp; Triage log
+                    OASIS SARIF v2.1.0 fingerprint index
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Real-Time Runner Telemetry Metrics Box */}
+          {/* Real Runner Telemetry Box */}
           <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
             <div className="flex items-center justify-between pb-1 border-b border-[#1c2b3c]">
               <div className="flex items-center gap-2">
                 <Cpu className="w-4 h-4 text-[#4edea3]" />
                 <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">
-                  Compute &amp; Node Telemetry
+                  Runner Security &amp; Sandbox
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-[#4edea3]">Live 1s interval</span>
+              <span className="font-mono text-[11px] text-[#4edea3]">Zero-Privilege</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              {/* Memory Metric Card */}
-              <div className="bg-[#122131] p-3 rounded-lg border border-[#1c2b3c] flex flex-col gap-1">
-                <div className="flex items-center justify-between text-[#908fa0] font-mono text-[10px]">
-                  <span>Memory Usage</span>
-                  <span className="text-[#d4e4fa]">35%</span>
-                </div>
-                <div className="font-mono text-[16px] text-[#d4e4fa] font-bold">
-                  1.4 <span className="text-[#908fa0] font-normal text-[11px]">/ 4.0 GB</span>
-                </div>
-                <div className="w-full bg-[#1c2b3c] h-1 rounded-full overflow-hidden mt-1">
-                  <div className="bg-[#4edea3] h-full rounded-full" style={{ width: '35%' }} />
-                </div>
+            <div className="flex flex-col gap-2 font-mono text-[11px]">
+              <div className="flex items-center justify-between p-2 rounded bg-[#122131] border border-[#1c2b3c]">
+                <span className="text-[#908fa0]">Execution Mode:</span>
+                <span className="text-[#4edea3] font-semibold">Non-Root Docker CLI</span>
               </div>
-
-              {/* CPU Metric Card */}
-              <div className="bg-[#122131] p-3 rounded-lg border border-[#1c2b3c] flex flex-col gap-1">
-                <div className="flex items-center justify-between text-[#908fa0] font-mono text-[10px]">
-                  <span>CPU Load</span>
-                  <span className="text-[#c0c1ff]">78%</span>
-                </div>
-                <div className="font-mono text-[16px] text-[#d4e4fa] font-bold">
-                  1.56 <span className="text-[#908fa0] font-normal text-[11px]">/ 2.00 vCPU</span>
-                </div>
-                <div className="w-full bg-[#1c2b3c] h-1 rounded-full overflow-hidden mt-1">
-                  <div className="bg-[#8083ff] h-full rounded-full" style={{ width: '78%' }} />
-                </div>
+              <div className="flex items-center justify-between p-2 rounded bg-[#122131] border border-[#1c2b3c]">
+                <span className="text-[#908fa0]">Docker Socket:</span>
+                <span className="text-[#d4e4fa]">Isolated / No DinD</span>
+              </div>
+              <div className="flex items-center justify-between p-2 rounded bg-[#122131] border border-[#1c2b3c]">
+                <span className="text-[#908fa0]">Workspace:</span>
+                <span className="text-[#c0c1ff] truncate max-w-[180px]">/tmp/aegisops-scans</span>
               </div>
             </div>
 
             <div className="flex items-center justify-between pt-1 font-mono text-[10px] text-[#908fa0]">
               <div className="flex items-center gap-1">
                 <Zap className="w-3 h-3 text-[#4edea3]" />
-                <span>Network I/O: 42.1 MB in / 1.8 MB out</span>
+                <span>Worker Pool: AWS EC2 Sandbox</span>
               </div>
-              <span>cgroup: v2</span>
+              <span>Linux x86_64</span>
             </div>
           </div>
 
@@ -612,62 +549,47 @@ export function ScanJobConsole() {
               <div className="flex items-center gap-2">
                 <FileCode className="w-4 h-4 text-[#8083ff]" />
                 <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">
-                  Artifacts &amp; SARIF Output
+                  Artifacts &amp; Output
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-[#908fa0]">2 Registered</span>
+              <span className="font-mono text-[11px] text-[#908fa0]">
+                {job.status === 'completed' ? '1 Available' : '0 Available'}
+              </span>
             </div>
 
-            <div className="flex flex-col gap-2">
-              {/* Artifact 1: SARIF File */}
-              <div className="p-2.5 rounded-lg bg-[#122131] border border-[#1c2b3c] flex items-center justify-between hover:bg-[#1c2b3c] transition-colors">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <FileCode className="w-5 h-5 text-[#8083ff] shrink-0" />
-                  <div className="flex flex-col min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[11px] text-[#d4e4fa] font-medium truncate">
-                        gitleaks-result.sarif
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded bg-[#00885d]/30 text-[#4edea3] font-mono text-[9px]">
-                        Valid OAS
+            {job.status === 'completed' ? (
+              <div className="flex flex-col gap-2">
+                <div className="p-2.5 rounded-lg bg-[#122131] border border-[#1c2b3c] flex items-center justify-between hover:bg-[#1c2b3c] transition-colors">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileCode className="w-5 h-5 text-[#8083ff] shrink-0" />
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[11px] text-[#d4e4fa] font-medium truncate">
+                          {job.toolId || 'scan'}-result.sarif
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded bg-[#00885d]/30 text-[#4edea3] font-mono text-[9px]">
+                          OASIS SARIF 2.1
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-[#908fa0]">
+                        {job.findingsCount ?? 0} Finding{(job.findingsCount ?? 0) === 1 ? '' : 's'} Indexed
                       </span>
                     </div>
-                    <span className="font-mono text-[10px] text-[#908fa0]">
-                      14.3 KB • Generated 40s ago
-                    </span>
                   </div>
+                  <Link
+                    href="/findings"
+                    className="p-1 rounded bg-[#1c2b3c] hover:bg-[#273647] text-[#8083ff] hover:text-[#c0c1ff] transition-colors"
+                    title="View in Findings Triage"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleDownloadLog}
-                  className="p-1 rounded bg-[#1c2b3c] hover:bg-[#273647] text-[#d4e4fa] transition-colors"
-                  title="Download SARIF"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                </button>
               </div>
-
-              {/* Artifact 2: CycloneDX SBOM */}
-              <div className="p-2.5 rounded-lg bg-[#122131] border border-[#1c2b3c] flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <RotateCw className="w-5 h-5 text-[#908fa0] shrink-0 animate-spin" />
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-mono text-[11px] text-[#d4e4fa] font-medium truncate">
-                      cyclonedx-bom.json
-                    </span>
-                    <span className="font-mono text-[10px] text-[#8083ff]">
-                      Generating SBOM... (62%)
-                    </span>
-                  </div>
-                </div>
-                <span className="font-mono text-[10px] text-[#908fa0]">~85 KB</span>
+            ) : (
+              <div className="p-4 rounded-lg bg-[#122131]/60 border border-[#1c2b3c] text-center font-mono text-[11px] text-[#908fa0]">
+                Artifacts will be published once scanner execution completes.
               </div>
-            </div>
-
-            <div className="p-2 rounded bg-[#010f1f] text-[#908fa0] font-mono text-[10px] flex items-center gap-1.5 border border-[#1c2b3c]">
-              <Share2 className="w-3.5 h-3.5 text-[#4edea3] shrink-0" />
-              <span className="truncate">Destination: PR #42 Checks tab &amp; AegisOps Drawer</span>
-            </div>
+            )}
           </div>
         </div>
 
@@ -685,7 +607,9 @@ export function ScanJobConsole() {
               <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#c7c4d7]">
                 <Terminal className="w-3.5 h-3.5 text-[#908fa0]" />
                 <span className="text-[#d4e4fa] font-medium">aegisops-runner-worker-1:</span>
-                <span className="text-[#908fa0]">/tmp/scans/job-98241/container.log</span>
+                <span className="text-[#908fa0]">
+                  /tmp/aegisops-scans/job-{job?.id ? job.id.slice(0, 8) : 'active'}/scanner.log
+                </span>
               </div>
             </div>
 
@@ -851,7 +775,7 @@ export function ScanJobConsole() {
               </span>
               <span>•</span>
               <span className="text-[#908fa0] truncate max-w-xs">
-                wss://runner-01.aegisops.internal/ws/logs/98241
+                Job #{job?.id ? job.id.slice(0, 8) : 'active'}
               </span>
               <span>•</span>
               <span className="text-[#c0c1ff]">{filteredLogs.length} lines</span>

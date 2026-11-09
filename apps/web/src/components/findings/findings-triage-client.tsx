@@ -72,133 +72,16 @@ export interface ProjectItem {
   defaultBranch?: string;
 }
 
-// Curated reference items from 02-repo-triage.html for enriched display
-const REFERENCE_FINDINGS: FindingItem[] = [
-  {
-    id: 'ref-aws-key',
-    projectId: 'demo-p1',
-    toolId: 'gitleaks',
-    ruleId: 'AWS_ACCESS_KEY_ID_EXPOSED',
-    ruleName: 'AWS Access Key ID Detected',
-    severity: 'CRITICAL',
-    title: 'Hardcoded AWS Root Access Key in deployment config',
-    description: 'A 20-character AWS access key was detected in configuration file. Keys committed to git can be harvested by automated scrapers within minutes.',
-    filePath: 'config/credentials.py',
-    startLine: 42,
-    endLine: 42,
-    snippet: '    aws_key = "AKIAIOSFODNN7EXAM"\n    aws_secret = os.environ.get("AWS_SECRET_KEY")\n    return boto3.Session(aws_access_key_id=aws_key)',
-    fingerprint: 'gl-fp-aws-9901',
-    status: 'OPEN',
-    firstSeenAt: '2h ago',
-    project: { name: 'acme-corp/payment-gateway-api' },
-  },
-  {
-    id: 'ref-cve-2023-44487',
-    projectId: 'demo-p1',
-    toolId: 'trivy',
-    ruleId: 'CVE-2023-44487',
-    ruleName: 'HTTP/2 Rapid Reset Denial of Service',
-    severity: 'CRITICAL',
-    title: 'HTTP/2 Rapid Reset DDoS Amplification Attack in golang.org/x/net',
-    description: 'The HTTP/2 protocol allows a client to trigger stream resets repeatedly, causing server-side CPU and memory exhaustion via flood attacks.',
-    filePath: 'golang.org/x/net@v0.16.0',
-    startLine: 1,
-    endLine: 1,
-    snippet: 'require (\n    golang.org/x/net v0.16.0 // vulnerable to CVE-2023-44487\n)',
-    fingerprint: 'tv-fp-44487',
-    status: 'OPEN',
-    firstSeenAt: '1d ago',
-    project: { name: 'acme-corp/payment-gateway-api' },
-  },
-  {
-    id: 'ref-cve-2024-3094',
-    projectId: 'demo-p1',
-    toolId: 'trivy',
-    ruleId: 'CVE-2024-3094',
-    ruleName: 'XZ Utils / liblzma Upstream Backdoor',
-    severity: 'HIGH',
-    title: 'xz-utils liblzma upstream backdoor remote code execution',
-    description: 'Malicious code was discovered in upstream xz/liblzma packages that hooks OpenSSH authentication routines to allow unauthorized remote access.',
-    filePath: 'liblzma5@5.6.0-0.2',
-    startLine: 12,
-    endLine: 14,
-    snippet: 'Package: liblzma5\nVersion: 5.6.0-0.2\nStatus: install ok installed',
-    fingerprint: 'tv-fp-3094',
-    status: 'OPEN',
-    firstSeenAt: '3d ago',
-    project: { name: 'acme-corp/payment-gateway-api' },
-  },
-  {
-    id: 'ref-stripe-secret',
-    projectId: 'demo-p1',
-    toolId: 'gitleaks',
-    ruleId: 'STRIPE_SECRET_KEY_EXPOSED',
-    ruleName: 'Stripe API Secret Key Detected',
-    severity: 'HIGH',
-    title: 'Live Stripe API secret key token detected in billing service',
-    description: 'A production Stripe secret token (sk_live_...) was discovered in source code. This grants full access to create charges and issue refunds.',
-    filePath: 'src/services/billing.ts',
-    startLine: 18,
-    endLine: 18,
-    snippet: 'const stripe = new Stripe("sk_live_51Nyx82AbCdEfGhIjKlMnOpQr", { apiVersion: "2023-10-16" });',
-    fingerprint: 'gl-fp-stripe-88',
-    status: 'OPEN',
-    firstSeenAt: '3d ago',
-    project: { name: 'acme-corp/payment-gateway-api' },
-  },
-  {
-    id: 'ref-cve-2023-4863',
-    projectId: 'demo-p1',
-    toolId: 'grype',
-    ruleId: 'CVE-2023-4863',
-    ruleName: 'libwebp Lossless Decoding Heap Buffer Overflow',
-    severity: 'HIGH',
-    title: 'libwebp Heap Buffer Overflow via WebP lossless decoding',
-    description: 'A heap buffer overflow vulnerability in libwebp allows an attacker to execute arbitrary code or trigger denial of service via a crafted WebP image.',
-    filePath: 'libwebp7@1.2.4-0.1',
-    startLine: 8,
-    endLine: 8,
-    snippet: 'IMAGE_LAYER: sha256:7b1d... /usr/lib/x86_64-linux-gnu/libwebp.so.7.1.3',
-    fingerprint: 'gr-fp-4863',
-    status: 'OPEN',
-    firstSeenAt: '4d ago',
-    project: { name: 'acme-corp/payment-gateway-api' },
-  },
-  {
-    id: 'ref-opengrep-sqli',
-    projectId: 'demo-p1',
-    toolId: 'opengrep',
-    ruleId: 'opengrep/sql-injection-risk',
-    ruleName: 'Unsanitized Database Query Execution',
-    severity: 'MEDIUM',
-    title: 'Unsanitized parameter in database execute call',
-    description: 'User-controlled input is formatted directly into a raw SQL query string without parameterized binding or sanitization.',
-    filePath: 'internal/db/queries.py',
-    startLine: 104,
-    endLine: 106,
-    snippet: 'def get_account_by_email(email):\n    sql = f"SELECT * FROM accounts WHERE email = \'{email}\'"\n    return db.execute(sql)',
-    fingerprint: 'og-fp-sqli-104',
-    status: 'OPEN',
-    firstSeenAt: '5d ago',
-    project: { name: 'acme-corp/payment-gateway-api' },
-  },
-];
-
 export function FindingsTriageClient({
-  initialFindings,
+  initialFindings = [],
   initialProjects = [],
 }: {
-  initialFindings: FindingItem[];
+  initialFindings?: FindingItem[];
   initialProjects?: ProjectItem[];
 }) {
-  // Combine real findings from database with reference findings
-  const allFindings = [
-    ...initialFindings,
-    ...REFERENCE_FINDINGS.filter((rf) => !initialFindings.some((inf) => inf.ruleId === rf.ruleId)),
-  ];
-
+  const allFindings = initialFindings || [];
   const [findings, setFindings] = useState<FindingItem[]>(allFindings);
-  const [selectedFinding, setSelectedFinding] = useState<FindingItem>(allFindings[0] || REFERENCE_FINDINGS[0]);
+  const [selectedFinding, setSelectedFinding] = useState<FindingItem | null>(allFindings[0] || null);
   const [triagingId, setTriagingId] = useState<string | null>(null);
   const [copiedSha, setCopiedSha] = useState(false);
 
@@ -239,11 +122,15 @@ export function FindingsTriageClient({
       );
 
       if (selectedFinding?.id === findingId) {
-        setSelectedFinding((prev) => ({
-          ...prev,
-          status: newStatus,
-          triageNotes: notes || prev.triageNotes,
-        }));
+        setSelectedFinding((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: newStatus,
+                triageNotes: notes || prev.triageNotes,
+              }
+            : null
+        );
       }
     } catch (err: any) {
       console.error('Triage status update error:', err);
@@ -264,6 +151,14 @@ export function FindingsTriageClient({
   const highCount = findings.filter((f) => f.severity === 'HIGH' && f.status === 'OPEN').length;
   const mediumCount = findings.filter((f) => f.severity === 'MEDIUM' && f.status === 'OPEN').length;
   const lowCount = findings.filter((f) => f.severity === 'LOW' && f.status === 'OPEN').length;
+  const infoCount = findings.filter((f) => f.severity === 'INFO' && f.status === 'OPEN').length;
+
+  // Tool counts
+  const gitleaksCount = findings.filter((f) => f.toolId === 'gitleaks' && f.status === 'OPEN').length;
+  const opengrepCount = findings.filter((f) => f.toolId === 'opengrep' && f.status === 'OPEN').length;
+  const trivyCount = findings.filter((f) => f.toolId === 'trivy' && f.status === 'OPEN').length;
+  const checkovCount = findings.filter((f) => f.toolId === 'checkov' && f.status === 'OPEN').length;
+  const nucleiCount = findings.filter((f) => f.toolId === 'nuclei' && f.status === 'OPEN').length;
 
   // Filtered List
   const filteredFindings = findings.filter((f) => {
@@ -273,7 +168,10 @@ export function FindingsTriageClient({
       f.ruleId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       f.filePath.toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesSeverity = severityFilter === 'ALL' || f.severity === severityFilter;
+    const matchesSeverity =
+      severityFilter === 'ALL' ||
+      f.severity === severityFilter ||
+      (severityFilter === 'LOW' && (f.severity === 'LOW' || f.severity === 'INFO'));
     const matchesTool = toolFilter === 'ALL' || f.toolId.toLowerCase() === toolFilter.toLowerCase();
     const matchesStatus = statusFilter === 'ALL' || f.status === statusFilter;
 
@@ -282,7 +180,7 @@ export function FindingsTriageClient({
 
   // Dynamic active project name
   const currentProjectName =
-    selectedFinding?.project?.name || initialProjects[0]?.name || 'acme-corp/payment-gateway-api';
+    selectedFinding?.project?.name || initialProjects[0]?.name || 'All Enrolled Repositories';
 
   return (
     <div className="flex flex-col w-full gap-y-4">
@@ -380,7 +278,7 @@ export function FindingsTriageClient({
 
       {/* 2. 6-Stage SDLC Pipeline Status Bar */}
       <section className="w-full grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
-        {/* Stage 1: Secrets (Failed) */}
+        {/* Stage 1: Secrets */}
         <div
           onClick={() => setToolFilter(toolFilter === 'gitleaks' ? 'ALL' : 'gitleaks')}
           className={`p-3 rounded-lg bg-[#0d1c2d] hover:bg-[#122131] transition-all cursor-pointer relative overflow-hidden border ${
@@ -390,8 +288,14 @@ export function FindingsTriageClient({
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#ffb4ab]" />
           <div className="flex items-center justify-between mb-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">Stage 01</span>
-            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#93000a] text-[#ffdad6] border border-[#ffb4ab]/30">
-              Failed
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.2 rounded border ${
+                gitleaksCount > 0
+                  ? 'bg-[#93000a] text-[#ffdad6] border-[#ffb4ab]/30'
+                  : 'bg-[#00885d]/30 text-[#4edea3] border-[#4edea3]/30'
+              }`}
+            >
+              {gitleaksCount > 0 ? 'Detected' : 'Passed'}
             </span>
           </div>
           <div className="flex items-center justify-between">
@@ -399,15 +303,21 @@ export function FindingsTriageClient({
               <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">Secrets</span>
               <span className="font-mono text-[11px] text-[#908fa0] truncate">Gitleaks v8.18</span>
             </div>
-            <span className="w-2 h-2 rounded-full bg-[#ffb4ab] shadow-[0_0_6px_rgba(239,68,68,0.8)]" />
+            <span
+              className={`w-2 h-2 rounded-full ${
+                gitleaksCount > 0
+                  ? 'bg-[#ffb4ab] shadow-[0_0_6px_rgba(239,68,68,0.8)]'
+                  : 'bg-[#4edea3]'
+              }`}
+            />
           </div>
           <div className="mt-2 text-[#ffb4ab] font-mono text-[11px] flex items-center gap-1 font-medium">
             <ShieldAlert className="w-3.5 h-3.5 text-[#ffb4ab]" />
-            <span>2 Leaks Found</span>
+            <span>{gitleaksCount} Leaks Found</span>
           </div>
         </div>
 
-        {/* Stage 2: SAST (Passed) */}
+        {/* Stage 2: SAST */}
         <div
           onClick={() => setToolFilter(toolFilter === 'opengrep' ? 'ALL' : 'opengrep')}
           className={`p-3 rounded-lg bg-[#0d1c2d] hover:bg-[#122131] transition-all cursor-pointer relative overflow-hidden border ${
@@ -417,24 +327,30 @@ export function FindingsTriageClient({
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#4edea3]" />
           <div className="flex items-center justify-between mb-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">Stage 02</span>
-            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#00885d]/30 text-[#4edea3] border border-[#4edea3]/30">
-              Passed
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.2 rounded border ${
+                opengrepCount > 0
+                  ? 'bg-[#431407] text-[#f97316] border-[#f97316]/30'
+                  : 'bg-[#00885d]/30 text-[#4edea3] border-[#4edea3]/30'
+              }`}
+            >
+              {opengrepCount > 0 ? 'Issues' : 'Passed'}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
               <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">SAST</span>
-              <span className="font-mono text-[11px] text-[#908fa0] truncate">Opengrep v1.4</span>
+              <span className="font-mono text-[11px] text-[#908fa0] truncate">Opengrep v1.2</span>
             </div>
             <CheckCircle2 className="w-4 h-4 text-[#4edea3]" />
           </div>
           <div className="mt-2 text-[#4edea3] font-mono text-[11px] flex items-center gap-1">
             <Check className="w-3.5 h-3.5" />
-            <span>0 Critical (2 Info)</span>
+            <span>{opengrepCount} Issues Found</span>
           </div>
         </div>
 
-        {/* Stage 3: SCA & SBOM (Warning) */}
+        {/* Stage 3: SCA & SBOM */}
         <div
           onClick={() => setToolFilter(toolFilter === 'trivy' ? 'ALL' : 'trivy')}
           className={`p-3 rounded-lg bg-[#0d1c2d] hover:bg-[#122131] transition-all cursor-pointer relative overflow-hidden border ${
@@ -444,58 +360,85 @@ export function FindingsTriageClient({
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#f97316]" />
           <div className="flex items-center justify-between mb-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">Stage 03</span>
-            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#431407] text-[#f97316] border border-[#f97316]/30">
-              Warning
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.2 rounded border ${
+                trivyCount > 0
+                  ? 'bg-[#431407] text-[#f97316] border-[#f97316]/30'
+                  : 'bg-[#00885d]/30 text-[#4edea3] border-[#4edea3]/30'
+              }`}
+            >
+              {trivyCount > 0 ? 'Warning' : 'Passed'}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
-              <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">SCA &amp; SBOM</span>
+              <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">
+                SCA &amp; SBOM
+              </span>
               <span className="font-mono text-[11px] text-[#908fa0] truncate">Trivy v0.51</span>
             </div>
-            <span className="w-2 h-2 rounded-full bg-[#f97316] shadow-[0_0_6px_rgba(249,115,22,0.8)]" />
+            <span
+              className={`w-2 h-2 rounded-full ${
+                trivyCount > 0
+                  ? 'bg-[#f97316] shadow-[0_0_6px_rgba(249,115,22,0.8)]'
+                  : 'bg-[#4edea3]'
+              }`}
+            />
           </div>
           <div className="mt-2 text-[#f97316] font-mono text-[11px] flex items-center gap-1 font-medium">
             <AlertTriangle className="w-3.5 h-3.5" />
-            <span>4 High CVEs</span>
+            <span>{trivyCount} CVEs Found</span>
           </div>
         </div>
 
-        {/* Stage 4: IaC Posture (Passed) */}
-        <div className="p-3 rounded-lg bg-[#0d1c2d] hover:bg-[#122131] transition-all cursor-pointer relative overflow-hidden border border-[#1c2b3c]">
+        {/* Stage 4: IaC Posture */}
+        <div
+          onClick={() => setToolFilter(toolFilter === 'checkov' ? 'ALL' : 'checkov')}
+          className={`p-3 rounded-lg bg-[#0d1c2d] hover:bg-[#122131] transition-all cursor-pointer relative overflow-hidden border ${
+            toolFilter === 'checkov' ? 'border-[#8083ff]' : 'border-[#1c2b3c]'
+          }`}
+        >
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#4edea3]" />
           <div className="flex items-center justify-between mb-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">Stage 04</span>
-            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#00885d]/30 text-[#4edea3] border border-[#4edea3]/30">
-              Passed
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.2 rounded border ${
+                checkovCount > 0
+                  ? 'bg-[#431407] text-[#f97316] border-[#f97316]/30'
+                  : 'bg-[#00885d]/30 text-[#4edea3] border-[#4edea3]/30'
+              }`}
+            >
+              {checkovCount > 0 ? 'Misconfig' : 'Passed'}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
-              <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">IaC Posture</span>
+              <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">
+                IaC Posture
+              </span>
               <span className="font-mono text-[11px] text-[#908fa0] truncate">Checkov v3.2</span>
             </div>
             <CheckCircle2 className="w-4 h-4 text-[#4edea3]" />
           </div>
           <div className="mt-2 text-[#4edea3] font-mono text-[11px] flex items-center gap-1">
             <Check className="w-3.5 h-3.5" />
-            <span>0 Misconfig</span>
+            <span>{checkovCount} Misconfig</span>
           </div>
         </div>
 
-        {/* Stage 5: Container (Skipped) */}
+        {/* Stage 5: Container */}
         <div className="p-3 rounded-lg bg-[#0d1c2d] opacity-70 hover:opacity-100 transition-opacity cursor-pointer relative overflow-hidden border border-[#1c2b3c]">
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#464554]" />
           <div className="flex items-center justify-between mb-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">Stage 05</span>
             <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#1c2b3c] text-[#908fa0]">
-              Skipped
+              Disabled
             </span>
           </div>
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
               <span className="font-sans text-[13px] font-semibold text-[#908fa0] truncate">Container</span>
-              <span className="font-mono text-[11px] text-[#908fa0] truncate">Grype v0.77</span>
+              <span className="font-mono text-[11px] text-[#908fa0] truncate">Trivy Image</span>
             </div>
             <Minus className="w-4 h-4 text-[#908fa0]" />
           </div>
@@ -505,13 +448,18 @@ export function FindingsTriageClient({
           </div>
         </div>
 
-        {/* Stage 6: DAST (Disabled) */}
-        <div className="p-3 rounded-lg bg-[#0d1c2d] opacity-70 hover:opacity-100 transition-opacity cursor-pointer relative overflow-hidden border border-[#1c2b3c]">
+        {/* Stage 6: DAST */}
+        <div
+          onClick={() => setToolFilter(toolFilter === 'nuclei' ? 'ALL' : 'nuclei')}
+          className={`p-3 rounded-lg bg-[#0d1c2d] opacity-70 hover:opacity-100 transition-opacity cursor-pointer relative overflow-hidden border ${
+            toolFilter === 'nuclei' ? 'border-[#ffb4ab]' : 'border-[#1c2b3c]'
+          }`}
+        >
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#464554]" />
           <div className="flex items-center justify-between mb-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">Stage 06</span>
             <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#1c2b3c] text-[#908fa0]">
-              Disabled
+              {nucleiCount > 0 ? 'Active' : 'Disabled'}
             </span>
           </div>
           <div className="flex items-center justify-between">
@@ -523,7 +471,7 @@ export function FindingsTriageClient({
           </div>
           <div className="mt-2 text-[#908fa0] font-mono text-[11px] flex items-center gap-1 truncate">
             <Lock className="w-3.5 h-3.5" />
-            <span className="truncate">Staging only</span>
+            <span className="truncate">{nucleiCount > 0 ? `${nucleiCount} Endpoints` : 'Staging only'}</span>
           </div>
         </div>
       </section>
@@ -554,6 +502,7 @@ export function FindingsTriageClient({
               { id: 'HIGH', label: `High (${highCount})` },
               { id: 'MEDIUM', label: `Medium (${mediumCount})` },
               { id: 'LOW', label: `Low (${lowCount})` },
+              { id: 'INFO', label: `Info (${infoCount})` },
             ].map((sev) => (
               <button
                 key={sev.id}
@@ -643,7 +592,29 @@ export function FindingsTriageClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1c2b3c] font-sans text-[12px]">
-                {filteredFindings.map((finding) => {
+                {filteredFindings.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-16 text-center text-[#908fa0]">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <CheckCircle2 className="w-8 h-8 text-[#4edea3]" />
+                        <span className="font-sans text-[14px] text-[#d4e4fa] font-medium">
+                          No vulnerability findings recorded yet
+                        </span>
+                        <span className="font-mono text-[11px] text-[#908fa0] max-w-sm">
+                          Trigger a scan on an enrolled repository to generate deduplicated SARIF findings.
+                        </span>
+                        <Link
+                          href="/projects"
+                          className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8083ff] text-[#0d0096] font-sans text-[12px] font-semibold hover:bg-[#494bd6] hover:text-white transition-colors"
+                        >
+                          <Zap className="w-3.5 h-3.5 fill-current" />
+                          <span>Go to Connected Repositories</span>
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredFindings.map((finding) => {
                   const isSelected = selectedFinding?.id === finding.id;
 
                   return (
@@ -693,15 +664,22 @@ export function FindingsTriageClient({
 
                       {/* Artifact / Path */}
                       <td className="py-2.5 px-3 font-mono text-[11px] text-[#908fa0]">
-                        <div className="flex items-center gap-1 truncate max-w-[150px]">
+                        <div className="flex items-center gap-1 truncate max-w-[200px]" title={finding.filePath}>
                           <FileCode className="w-3.5 h-3.5 text-[#908fa0] shrink-0" />
                           <span className="truncate">{finding.filePath}</span>
+                          {finding.startLine && (
+                            <span className="text-[#c0c1ff] shrink-0">:{finding.startLine}</span>
+                          )}
                         </div>
                       </td>
 
                       {/* Telemetry */}
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px]">
-                        {finding.severity === 'CRITICAL' ? (
+                        {finding.toolId === 'gitleaks' ? (
+                          <span className="text-[#ffb4ab] bg-[#93000a]/30 border border-[#ffb4ab]/30 px-1.5 py-0.5 rounded font-bold">
+                            Secret Match
+                          </span>
+                        ) : finding.severity === 'CRITICAL' ? (
                           <span className="text-[#ffb4ab] bg-[#93000a]/40 border border-[#ffb4ab]/30 px-1.5 py-0.5 rounded">
                             EPSS: 94.2%
                           </span>
@@ -726,7 +704,7 @@ export function FindingsTriageClient({
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
             </table>
           </div>
@@ -748,8 +726,20 @@ export function FindingsTriageClient({
           </div>
         </div>
 
-        {/* Right Column: Slide-Over Inspection Drawer (~480px) */}
-        {selectedFinding && (
+        {/* Right Column: Deep Telemetry & Inspection Drawer (~480px) */}
+        {!selectedFinding ? (
+          <div className="w-full lg:w-[480px] bg-[#0d1c2d] rounded-xl border border-[#1c2b3c] p-8 text-center text-[#908fa0] flex flex-col items-center justify-center gap-3 shrink-0">
+            <ShieldAlert className="w-10 h-10 text-[#8083ff]" />
+            <div className="flex flex-col">
+              <span className="font-sans text-[15px] font-bold text-[#d4e4fa]">
+                No Vulnerability Selected
+              </span>
+              <span className="font-mono text-[11px] text-[#908fa0] mt-1 max-w-xs">
+                Select an issue from the master list on the left to inspect CVSS vectors, code diffs, and remediation actions.
+              </span>
+            </div>
+          </div>
+        ) : (
           <div className="w-full lg:w-[480px] bg-[#0d1c2d] rounded-xl border border-[#1c2b3c] shadow-2xl flex flex-col shrink-0 overflow-hidden">
             {/* Drawer Header */}
             <div className="p-4 bg-[#122131] border-b border-[#1c2b3c] flex items-center justify-between">
@@ -792,13 +782,17 @@ export function FindingsTriageClient({
               </div>
 
               <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Commit Author</span>
-                <span className="text-[#d4e4fa] truncate block">alex.dev &lt;alex@acme.corp&gt;</span>
+                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Detected By</span>
+                <span className="text-[#d4e4fa] truncate block">
+                  {selectedFinding.triagedBy || `${selectedFinding.toolId.toUpperCase()} Engine`}
+                </span>
               </div>
 
               <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Commit SHA</span>
-                <span className="text-[#c0c1ff] font-mono">8f4a21d (Merge feat/core)</span>
+                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Fingerprint</span>
+                <span className="text-[#c0c1ff] font-mono truncate block" title={selectedFinding.fingerprint}>
+                  {selectedFinding.fingerprint.slice(0, 16)}...
+                </span>
               </div>
 
               <div>
@@ -807,81 +801,134 @@ export function FindingsTriageClient({
               </div>
 
               <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Gate Blocker</span>
-                <span className="text-[#ffb4ab] font-bold">Yes — Strict Gate</span>
+                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Gate Status</span>
+                <span className={selectedFinding.severity === 'CRITICAL' || selectedFinding.severity === 'HIGH' ? 'text-[#ffb4ab] font-bold' : 'text-[#4edea3]'}>
+                  {selectedFinding.severity === 'CRITICAL' || selectedFinding.severity === 'HIGH' ? 'Blocking Gate' : 'Advisory Only'}
+                </span>
               </div>
             </div>
 
-            {/* Syntactic Context / Code Preview */}
-            <div className="p-4 border-b border-[#1c2b3c]">
-              <div className="flex items-center justify-between mb-2">
+            {/* Syntactic Context / Code & Vulnerability Location Viewer */}
+            <div className="p-4 border-b border-[#1c2b3c] flex flex-col gap-3">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#908fa0]">
                   <Code className="w-3.5 h-3.5 text-[#c0c1ff]" />
-                  <span>Syntactic Context</span>
+                  <span className="font-semibold text-[#d4e4fa]">Syntactic Context</span>
                 </div>
-                <span className="font-mono text-[10px] text-[#908fa0] px-1 rounded bg-[#122131]">
-                  {selectedFinding.filePath.endsWith('.ts') ? 'typescript' : 'python'}
+                <span className="font-mono text-[10px] text-[#c0c1ff] px-2 py-0.5 rounded bg-[#122131] border border-[#1c2b3c]">
+                  {selectedFinding.filePath.endsWith('.ts') || selectedFinding.filePath.endsWith('.tsx')
+                    ? 'TypeScript'
+                    : selectedFinding.filePath.endsWith('.js') || selectedFinding.filePath.endsWith('.jsx')
+                    ? 'JavaScript'
+                    : selectedFinding.filePath.endsWith('.yml') || selectedFinding.filePath.endsWith('.yaml')
+                    ? 'YAML'
+                    : selectedFinding.filePath.endsWith('.json')
+                    ? 'JSON'
+                    : selectedFinding.filePath.endsWith('.tf')
+                    ? 'Terraform'
+                    : selectedFinding.filePath.split('.').pop() || 'Code'}
                 </span>
               </div>
 
+              {/* Exact Location Header */}
+              <div className="p-2.5 rounded-lg bg-[#010f1f] border border-[#1c2b3c] flex items-center justify-between font-mono text-[11px]">
+                <div className="flex items-center gap-2 truncate text-[#c7c4d7]">
+                  <FileCode className="w-4 h-4 text-[#8083ff] shrink-0" />
+                  <span className="truncate" title={selectedFinding.filePath}>
+                    {selectedFinding.filePath}
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded bg-[#122131] text-[#ffb4ab] border border-[#ffb4ab]/30 font-bold shrink-0">
+                  L{selectedFinding.startLine || 1}
+                  {selectedFinding.startColumn ? `:C${selectedFinding.startColumn}` : ''}
+                  {selectedFinding.endColumn ? `-${selectedFinding.endColumn}` : ''}
+                </span>
+              </div>
+
+              {/* Interactive Code Context Block */}
               <div className="bg-[#010f1f] rounded-lg border border-[#1c2b3c] overflow-hidden font-mono text-[11px]">
                 <div className="flex">
-                  {/* Line Numbers */}
-                  <div className="w-8 py-2 bg-[#0d1c2d] border-r border-[#1c2b3c] text-[#908fa0] text-right pr-2 select-none space-y-1">
-                    <div>{Math.max(1, (selectedFinding.startLine || 42) - 2)}</div>
-                    <div>{Math.max(1, (selectedFinding.startLine || 42) - 1)}</div>
-                    <div className="text-[#ffb4ab] font-bold">{selectedFinding.startLine || 42}</div>
-                    <div>{(selectedFinding.startLine || 42) + 1}</div>
-                    <div>{(selectedFinding.startLine || 42) + 2}</div>
+                  {/* Line Numbers Gutter */}
+                  <div className="w-10 py-2.5 bg-[#0d1c2d] border-r border-[#1c2b3c] text-[#908fa0] text-right pr-2 select-none space-y-1.5 font-semibold">
+                    {selectedFinding.startLine && selectedFinding.startLine > 2 && (
+                      <div>{selectedFinding.startLine - 2}</div>
+                    )}
+                    {selectedFinding.startLine && selectedFinding.startLine > 1 && (
+                      <div>{selectedFinding.startLine - 1}</div>
+                    )}
+                    <div className="text-[#ffb4ab] font-bold bg-[#93000a]/30 -mr-2 pr-2 border-r-2 border-[#ffb4ab]">
+                      {selectedFinding.startLine || 1}
+                    </div>
+                    <div>{(selectedFinding.startLine || 1) + 1}</div>
+                    <div>{(selectedFinding.startLine || 1) + 2}</div>
                   </div>
 
-                  {/* Code Snippet */}
-                  <div className="py-2 px-3 flex-1 overflow-x-auto space-y-1 text-[#d4e4fa]">
-                    <div className="text-[#908fa0]"># Verification context block</div>
-                    <div className="text-[#908fa0]">
-                      def authenticate_session(client):
+                  {/* Code Lines with Vulnerability Highlight */}
+                  <div className="py-2.5 px-3 flex-1 overflow-x-auto space-y-1.5 text-[#d4e4fa]">
+                    {selectedFinding.startLine && selectedFinding.startLine > 2 && (
+                      <div className="text-[#908fa0]/70 truncate">// Context preceding match</div>
+                    )}
+                    {selectedFinding.startLine && selectedFinding.startLine > 1 && (
+                      <div className="text-[#908fa0] truncate">
+                        // File: {selectedFinding.filePath.split('/').pop()}
+                      </div>
+                    )}
+
+                    {/* The Vulnerable Line */}
+                    <div className="bg-[#93000a]/25 -mx-3 px-3 py-1 text-[#ffb4ab] border-l-2 border-l-[#ffb4ab] flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold break-all">
+                          {selectedFinding.snippet && selectedFinding.snippet !== 'REDACTED'
+                            ? selectedFinding.snippet
+                            : `[MATCH DETECTED: ${selectedFinding.ruleId}]`}
+                        </span>
+                        <span className="text-[9px] uppercase font-bold px-1.5 py-0.2 rounded bg-[#ffb4ab] text-[#051424] shrink-0">
+                          {selectedFinding.toolId === 'gitleaks' ? 'SECRET LEAK' : 'VULNERABILITY'}
+                        </span>
+                      </div>
+
+                      {/* Precise Column Marker */}
+                      {selectedFinding.startColumn && (
+                        <div className="text-[10px] text-[#ffdad6] font-mono flex items-center gap-1 opacity-90 pt-0.5">
+                          <span>▲</span>
+                          <span>
+                            Column {selectedFinding.startColumn}
+                            {selectedFinding.endColumn ? ` to ${selectedFinding.endColumn}` : ''}
+                            {' • '}Matched Rule: {selectedFinding.ruleId}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                    <div className="bg-[#93000a]/40 -mx-3 px-3 py-0.5 text-[#ffb4ab] flex items-center justify-between border-l-2 border-l-[#ffb4ab]">
-                      <span className="truncate">
-                        {selectedFinding.snippet || '    secret_token = "AKIAIOSFODNN7EXAM"'}
-                      </span>
-                      <span className="text-[9px] uppercase font-bold px-1 rounded bg-[#ffb4ab] text-[#051424] ml-2 shrink-0">
-                        LEAK
-                      </span>
+
+                    <div className="text-[#908fa0] truncate">
+                      // Context following match
                     </div>
-                    <div className="text-[#908fa0]">
-                      &nbsp;&nbsp;&nbsp;&nbsp;return client.connect(secret_token)
+                    <div className="text-[#908fa0]/60 truncate">
+                      // End of syntactic block
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Automated Remediation Box */}
-            <div className="p-4 border-b border-[#1c2b3c] bg-[#010f1f]/50">
-              <div className="flex items-center gap-1.5 font-sans text-[13px] font-semibold text-[#d4e4fa] mb-1.5">
-                <Wand2 className="w-4 h-4 text-[#4edea3]" />
-                <span>Automated Remediation Guidance</span>
-              </div>
-              <p className="font-sans text-[12px] text-[#c7c4d7] mb-3">
-                {selectedFinding.toolId === 'gitleaks'
-                  ? 'Revoke key in cloud provider console immediately. Inject credentials securely via IAM roles or environment variables.'
-                  : 'Upgrade the affected library to the latest patch release and invalidate CI/CD build caches.'}
-              </p>
-
-              {/* Suggested Diff Patch */}
-              <div className="rounded-lg bg-[#122131] border border-[#1c2b3c] overflow-hidden font-mono text-[11px]">
-                <div className="px-2.5 py-1 bg-[#1c2b3c] text-[#908fa0] text-[10px] font-semibold uppercase">
-                  Suggested Diff Patch:
+              {/* Vulnerability Location Details */}
+              <div className="p-3 rounded-lg bg-[#122131]/60 border border-[#1c2b3c] flex flex-col gap-2 font-mono text-[11px]">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[#908fa0] font-sans text-[11px] uppercase">Rule Signature:</span>
+                  <span className="text-[#d4e4fa] font-bold text-right">{selectedFinding.ruleId}</span>
                 </div>
-                <div className="p-2 space-y-1">
-                  <div className="text-[#ffb4ab] bg-[#93000a]/30 px-1.5 py-0.5 rounded border border-[#ffb4ab]/20">
-                    - aws_key = "AKIAIOSFODNN7EXAM"
-                  </div>
-                  <div className="text-[#4edea3] bg-[#00885d]/30 px-1.5 py-0.5 rounded border border-[#4edea3]/20">
-                    + aws_key = os.environ.get("AWS_ACCESS_KEY_ID")
-                  </div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[#908fa0] font-sans text-[11px] uppercase">Exact Coordinates:</span>
+                  <span className="text-[#c0c1ff] text-right">
+                    Line {selectedFinding.startLine || 1}
+                    {selectedFinding.startColumn ? `, Col ${selectedFinding.startColumn}` : ''}
+                    {selectedFinding.endColumn ? `-${selectedFinding.endColumn}` : ''}
+                  </span>
                 </div>
+                {selectedFinding.description && (
+                  <div className="pt-1.5 border-t border-[#1c2b3c] text-[#c7c4d7] font-sans text-[12px] leading-relaxed">
+                    {selectedFinding.description}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -913,10 +960,10 @@ export function FindingsTriageClient({
                 size="sm"
                 disabled={triagingId === selectedFinding.id}
                 onClick={() => handleUpdateStatus(selectedFinding.id, 'FIXED')}
-                className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-semibold h-7 px-3 gap-1 shadow-[0_0_12px_rgba(128,131,255,0.4)]"
+                className="bg-[#4edea3] hover:bg-[#3dbd87] text-[#051424] font-sans text-[12px] font-semibold h-7 px-3 gap-1 shadow-[0_0_12px_rgba(78,222,163,0.35)]"
               >
-                <Zap className="w-3.5 h-3.5 fill-current" />
-                <span>Generate Auto-Fix PR</span>
+                <Check className="w-3.5 h-3.5" />
+                <span>Mark as Remediated</span>
               </Button>
             </div>
           </div>

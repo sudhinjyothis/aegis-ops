@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -22,9 +22,24 @@ import {
   Zap,
   MoreVertical,
   ChevronDown,
+  Lock,
+  Globe,
+  RefreshCw,
+  Check,
+  Star,
+  FolderGit2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+
+function GithubIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+      <path d="M9 18c-4.51 2-5-2-7-2" />
+    </svg>
+  );
+}
 
 export interface ProjectWithDetails {
   id: string;
@@ -53,95 +68,6 @@ export interface ProjectWithDetails {
   }>;
 }
 
-// Curated demo repositories from 04-repo-catalog.html
-const REFERENCE_PROJECTS: ProjectWithDetails[] = [
-  {
-    id: 'demo',
-    name: 'acme-corp/payment-gateway-api',
-    repoUrl: 'https://github.com/acme-corp/payment-gateway-api',
-    defaultBranch: 'main',
-    language: 'Go 1.22',
-    policyProfile: 'Strict DevSecOps',
-    grade: 'A',
-    description: 'High-throughput payment processing engine with PCI-DSS compliance hooks.',
-    createdAt: new Date().toISOString(),
-    integrations: [
-      { toolId: 'gitleaks', enabled: true },
-      { toolId: 'trivy', enabled: true },
-      { toolId: 'opengrep', enabled: true },
-      { toolId: 'checkov', enabled: true },
-      { toolId: 'grype', enabled: true },
-    ],
-    findings: [],
-  },
-  {
-    id: 'demo-auth',
-    name: 'acme-corp/auth-service',
-    repoUrl: 'https://github.com/acme-corp/auth-service',
-    defaultBranch: 'main',
-    language: 'TypeScript 5.4',
-    policyProfile: 'Core Auth Gate',
-    grade: 'D',
-    description: 'OAuth2 and OpenID Connect identity provider for enterprise tenants.',
-    createdAt: new Date().toISOString(),
-    integrations: [
-      { toolId: 'gitleaks', enabled: true },
-      { toolId: 'trivy', enabled: true },
-      { toolId: 'opengrep', enabled: true },
-      { toolId: 'checkov', enabled: false },
-      { toolId: 'grype', enabled: true },
-    ],
-    findings: [
-      { id: 'f-1', severity: 'CRITICAL', status: 'OPEN' },
-      { id: 'f-2', severity: 'CRITICAL', status: 'OPEN' },
-      { id: 'f-3', severity: 'HIGH', status: 'OPEN' },
-      { id: 'f-4', severity: 'HIGH', status: 'OPEN' },
-      { id: 'f-5', severity: 'HIGH', status: 'OPEN' },
-    ],
-  },
-  {
-    id: 'demo-infra',
-    name: 'acme-corp/cloud-infrastructure',
-    repoUrl: 'https://github.com/acme-corp/cloud-infrastructure',
-    defaultBranch: 'main',
-    language: 'Terraform 1.7',
-    policyProfile: 'CIS Benchmark v1.4',
-    grade: 'B',
-    description: 'Terraform modules and Kubernetes helm charts for multi-region AWS deployments.',
-    createdAt: new Date().toISOString(),
-    integrations: [
-      { toolId: 'gitleaks', enabled: true },
-      { toolId: 'trivy', enabled: false },
-      { toolId: 'opengrep', enabled: false },
-      { toolId: 'checkov', enabled: true },
-      { toolId: 'grype', enabled: false },
-    ],
-    findings: [
-      { id: 'f-6', severity: 'HIGH', status: 'OPEN' },
-      { id: 'f-7', severity: 'MEDIUM', status: 'OPEN' },
-    ],
-  },
-  {
-    id: 'demo-fe',
-    name: 'acme-corp/customer-portal',
-    repoUrl: 'https://github.com/acme-corp/customer-portal',
-    defaultBranch: 'staging',
-    language: 'Next.js 14',
-    policyProfile: 'OWASP Top 10 Web',
-    grade: 'A',
-    description: 'Customer facing web dashboard built with React and Tailwind CSS.',
-    createdAt: new Date().toISOString(),
-    integrations: [
-      { toolId: 'gitleaks', enabled: true },
-      { toolId: 'trivy', enabled: true },
-      { toolId: 'opengrep', enabled: true },
-      { toolId: 'checkov', enabled: false },
-      { toolId: 'grype', enabled: false },
-    ],
-    findings: [],
-  },
-];
-
 export function ProjectListClient({
   initialProjects = [],
 }: {
@@ -149,16 +75,16 @@ export function ProjectListClient({
 }) {
   const router = useRouter();
 
-  // Merge database projects with reference projects if DB has few/no repos
+  // Real enrolled database projects only
   const projects =
     initialProjects && initialProjects.length > 0
       ? initialProjects.map((p) => ({
           ...p,
           grade: p.findings && p.findings.some((f) => f.severity === 'CRITICAL') ? 'D' : 'A',
-          language: 'TypeScript / Go',
-          policyProfile: 'Default Policy',
+          language: p.language || 'Git Repository',
+          policyProfile: p.policyProfile || 'Default Policy',
         }))
-      : REFERENCE_PROJECTS;
+      : [];
 
   const [searchQuery, setSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState('ALL');
@@ -171,6 +97,129 @@ export function ProjectListClient({
   const [repoUrl, setRepoUrl] = useState('');
   const [defaultBranch, setDefaultBranch] = useState('main');
   const [description, setDescription] = useState('');
+
+  // GitHub integration states
+  const [modalTab, setModalTab] = useState<'github' | 'manual'>('github');
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [githubUser, setGithubUser] = useState<any>(null);
+  const [githubToken, setGithubToken] = useState('');
+  const [githubRepos, setGithubRepos] = useState<any[]>([]);
+  const [loadingGithub, setLoadingGithub] = useState(false);
+  const [githubSearch, setGithubSearch] = useState('');
+  const [importingRepoId, setImportingRepoId] = useState<number | null>(null);
+  const [githubError, setGithubError] = useState<string | null>(null);
+
+  const checkGithubStatus = async () => {
+    setLoadingGithub(true);
+    setGithubError(null);
+    try {
+      const res = await fetch('/api/integrations/github');
+      const data = await res.json();
+      if (data.connected && data.user) {
+        setGithubConnected(true);
+        setGithubUser(data.user);
+        loadGithubRepos();
+      } else {
+        setGithubConnected(false);
+        setGithubUser(null);
+      }
+    } catch (err: any) {
+      setGithubError(err.message);
+    } finally {
+      setLoadingGithub(false);
+    }
+  };
+
+  const loadGithubRepos = async () => {
+    setLoadingGithub(true);
+    setGithubError(null);
+    try {
+      const res = await fetch('/api/integrations/github/repos');
+      const data = await res.json();
+      if (data.success) {
+        setGithubRepos(data.repos || []);
+      } else {
+        setGithubError(data.error || 'Failed to list GitHub repositories.');
+      }
+    } catch (err: any) {
+      setGithubError(err.message);
+    } finally {
+      setLoadingGithub(false);
+    }
+  };
+
+  const handleConnectGithub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!githubToken.trim()) return;
+    setLoadingGithub(true);
+    setGithubError(null);
+    try {
+      const res = await fetch('/api/integrations/github', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: githubToken.trim() }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setGithubConnected(true);
+        setGithubUser(data.user);
+        setGithubToken('');
+        loadGithubRepos();
+      } else {
+        setGithubError(data.error || 'GitHub connection failed.');
+      }
+    } catch (err: any) {
+      setGithubError(err.message);
+    } finally {
+      setLoadingGithub(false);
+    }
+  };
+
+  const handleDisconnectGithub = async () => {
+    try {
+      await fetch('/api/integrations/github', { method: 'DELETE' });
+      setGithubConnected(false);
+      setGithubUser(null);
+      setGithubRepos([]);
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleImportAndScan = async (repo: any) => {
+    setImportingRepoId(repo.id);
+    try {
+      const res = await fetch('/api/integrations/github/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: repo.full_name,
+          repoUrl: repo.clone_url || repo.html_url,
+          defaultBranch: repo.default_branch || 'main',
+          description: repo.description || '',
+          autoScan: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(`Enrolled "${repo.full_name}" into AegisOps! Gitleaks scan job initiated.`);
+        setIsModalOpen(false);
+        router.refresh();
+      } else {
+        alert(data.error || 'Failed to import repository.');
+      }
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setImportingRepoId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (isModalOpen && modalTab === 'github') {
+      checkGithubStatus();
+    }
+  }, [isModalOpen, modalTab]);
 
   const filteredProjects = projects.filter((proj) => {
     const matchesSearch =
@@ -381,7 +430,33 @@ export function ProjectListClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1c2b3c]">
-              {filteredProjects.map((proj) => {
+              {filteredProjects.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-16 text-center text-[#908fa0]">
+                    <div className="flex flex-col items-center justify-center gap-3">
+                      <FolderGit2 className="w-10 h-10 text-[#8083ff]" />
+                      <div className="flex flex-col">
+                        <span className="font-sans text-[15px] font-bold text-[#d4e4fa]">
+                          No Repositories Enrolled Yet
+                        </span>
+                        <span className="font-mono text-[12px] text-[#908fa0] max-w-md mt-1">
+                          Connect your GitHub account or add a repository URL to begin continuous DevSecOps scanning and vulnerability triage.
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => setIsModalOpen(true)}
+                        className="mt-2 bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-bold px-4 py-2 flex items-center gap-2"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Connect Repository</span>
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredProjects.map((proj) => {
                 const openCriticals =
                   proj.findings?.filter(
                     (f) => f.severity === 'CRITICAL' && f.status === 'OPEN'
@@ -541,20 +616,23 @@ export function ProjectListClient({
                     </td>
                   </tr>
                 );
-              })}
+              }))}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Import GitHub Repository Modal */}
+      {/* Import / Connect Repository Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#010f1f]/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl max-w-md w-full p-6 shadow-2xl relative">
+          <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl max-w-2xl w-full p-6 shadow-2xl relative flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between pb-3 border-b border-[#1c2b3c]">
-              <h3 className="font-sans text-[16px] font-bold text-[#d4e4fa]">
-                Import GitHub Repository
-              </h3>
+              <div className="flex items-center gap-2">
+                <GithubIcon className="w-5 h-5 text-[#8083ff]" />
+                <h3 className="font-sans text-[16px] font-bold text-[#d4e4fa]">
+                  Connect &amp; Enroll Repository
+                </h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -564,80 +642,335 @@ export function ProjectListClient({
               </button>
             </div>
 
-            <form onSubmit={handleCreateProject} className="space-y-4 mt-4">
-              <div>
-                <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
-                  Repository Name (e.g. acme/payment-gateway-api)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="org/repo-name"
-                  className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff]"
-                />
-              </div>
+            {/* Modal Tabs */}
+            <div className="flex items-center gap-2 pt-3 pb-2 border-b border-[#1c2b3c]">
+              <button
+                type="button"
+                onClick={() => setModalTab('github')}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-sans text-[12px] font-semibold transition-all ${
+                  modalTab === 'github'
+                    ? 'bg-[#1c2b3c] text-[#8083ff] border border-[#8083ff]/40 shadow-sm'
+                    : 'text-[#908fa0] hover:text-[#d4e4fa] hover:bg-[#122131]'
+                }`}
+              >
+                <GithubIcon className="w-3.5 h-3.5" />
+                <span>GitHub Repositories</span>
+                {githubConnected && (
+                  <span className="w-2 h-2 rounded-full bg-[#4edea3]" />
+                )}
+              </button>
 
-              <div>
-                <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
-                  Git Clone URL (HTTPS or SSH)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={repoUrl}
-                  onChange={(e) => setRepoUrl(e.target.value)}
-                  placeholder="https://github.com/org/repo-name.git"
-                  className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff] font-mono"
-                />
-              </div>
+              <button
+                type="button"
+                onClick={() => setModalTab('manual')}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-sans text-[12px] font-semibold transition-all ${
+                  modalTab === 'manual'
+                    ? 'bg-[#1c2b3c] text-[#8083ff] border border-[#8083ff]/40 shadow-sm'
+                    : 'text-[#908fa0] hover:text-[#d4e4fa] hover:bg-[#122131]'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+                <span>Manual Git Clone URL</span>
+              </button>
+            </div>
 
-              <div>
-                <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
-                  Default Branch
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={defaultBranch}
-                  onChange={(e) => setDefaultBranch(e.target.value)}
-                  placeholder="main"
-                  className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff] font-mono"
-                />
-              </div>
+            {/* Tab 1: GitHub Repositories */}
+            {modalTab === 'github' && (
+              <div className="flex-1 overflow-hidden flex flex-col pt-4">
+                {githubConnected ? (
+                  <>
+                    {/* Connected Account Bar */}
+                    <div className="flex items-center justify-between p-3 rounded-lg bg-[#010f1f] border border-[#1c2b3c] mb-3">
+                      <div className="flex items-center gap-2.5">
+                        {githubUser?.avatar_url && (
+                          <img
+                            src={githubUser.avatar_url}
+                            alt={githubUser.login}
+                            className="w-7 h-7 rounded-full border border-[#273647]"
+                          />
+                        )}
+                        <div className="flex flex-col">
+                          <div className="flex items-center gap-2">
+                            <span className="font-sans text-[13px] font-bold text-[#d4e4fa]">
+                              @{githubUser?.login}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#00885d]/30 text-[#4edea3] border border-[#00885d]/50">
+                              Connected
+                            </span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#908fa0]">
+                            {githubRepos.length} Repositories Available
+                          </span>
+                        </div>
+                      </div>
 
-              <div>
-                <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
-                  Description (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Core backend payment gateway service"
-                  className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff]"
-                />
-              </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={loadGithubRepos}
+                          disabled={loadingGithub}
+                          className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-[#d4e4fa] transition-colors"
+                          title="Refresh Repositories"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${loadingGithub ? 'animate-spin text-[#8083ff]' : ''}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDisconnectGithub}
+                          className="font-mono text-[10px] text-[#ffb4ab] hover:underline"
+                        >
+                          Disconnect
+                        </button>
+                      </div>
+                    </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#1c2b3c]">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-[12px] text-[#908fa0] hover:text-[#d4e4fa]"
-                >
-                  Cancel
-                </button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={loading}
-                  className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-semibold"
-                >
-                  {loading ? 'Enrolling...' : 'Enroll Repository'}
-                </Button>
+                    {/* Search Bar */}
+                    <div className="relative mb-3">
+                      <Search className="w-3.5 h-3.5 text-[#908fa0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={githubSearch}
+                        onChange={(e) => setGithubSearch(e.target.value)}
+                        placeholder="Search your GitHub repositories..."
+                        className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg pl-8 pr-3 py-1.5 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff]"
+                      />
+                    </div>
+
+                    {/* Repositories Scrollable List */}
+                    <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[360px]">
+                      {loadingGithub && githubRepos.length === 0 ? (
+                        <div className="p-8 text-center text-[#908fa0] font-sans text-[13px] flex items-center justify-center gap-2">
+                          <RefreshCw className="w-4 h-4 animate-spin text-[#8083ff]" />
+                          <span>Fetching repositories from GitHub API...</span>
+                        </div>
+                      ) : githubRepos.length === 0 ? (
+                        <div className="p-8 text-center text-[#908fa0] font-sans text-[13px]">
+                          No repositories found.
+                        </div>
+                      ) : (
+                        githubRepos
+                          .filter((r) =>
+                            r.full_name.toLowerCase().includes(githubSearch.toLowerCase()) ||
+                            (r.description && r.description.toLowerCase().includes(githubSearch.toLowerCase()))
+                          )
+                          .map((r) => {
+                            const isImporting = importingRepoId === r.id;
+                            return (
+                              <div
+                                key={r.id}
+                                className="p-3 rounded-lg bg-[#010f1f] border border-[#1c2b3c] hover:border-[#273647] flex items-center justify-between gap-3 transition-colors"
+                              >
+                                <div className="flex flex-col min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    {r.private ? (
+                                      <Lock className="w-3.5 h-3.5 text-[#ffb4ab] shrink-0" />
+                                    ) : (
+                                      <Globe className="w-3.5 h-3.5 text-[#4edea3] shrink-0" />
+                                    )}
+                                    <span className="font-mono text-[13px] font-bold text-[#d4e4fa] truncate">
+                                      {r.full_name}
+                                    </span>
+                                    {r.isImported && (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#1c2b3c] text-[#8083ff] border border-[#273647]">
+                                        Enrolled
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {r.description && (
+                                    <p className="font-sans text-[11px] text-[#908fa0] truncate mt-0.5">
+                                      {r.description}
+                                    </p>
+                                  )}
+
+                                  <div className="flex items-center gap-3 mt-1 font-mono text-[10px] text-[#908fa0]">
+                                    {r.language && <span>{r.language}</span>}
+                                    <span>Branch: {r.default_branch || 'main'}</span>
+                                    {r.stargazers_count > 0 && (
+                                      <span className="flex items-center gap-0.5">
+                                        <Star className="w-3 h-3 text-[#ffb4ab]" />
+                                        {r.stargazers_count}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="shrink-0">
+                                  {r.isImported ? (
+                                    <span className="px-3 py-1.5 rounded-lg bg-[#122131] border border-[#1c2b3c] text-[#908fa0] font-mono text-[11px] flex items-center gap-1.5">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-[#4edea3]" />
+                                      <span>Enrolled</span>
+                                    </span>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      variant="primary"
+                                      disabled={isImporting}
+                                      onClick={() => handleImportAndScan(r)}
+                                      className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[11px] font-bold flex items-center gap-1.5 px-3 py-1.5"
+                                    >
+                                      {isImporting ? (
+                                        <>
+                                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                          <span>Enrolling...</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Zap className="w-3.5 h-3.5 fill-current" />
+                                          <span>Import &amp; Scan</span>
+                                        </>
+                                      )}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  /* GitHub Token Setup Form */
+                  <div className="p-4 rounded-xl bg-[#010f1f] border border-[#1c2b3c] flex flex-col gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center shrink-0 text-[#8083ff]">
+                        <GithubIcon className="w-5 h-5" />
+                      </div>
+                      <div className="flex flex-col">
+                        <h4 className="font-sans text-[14px] font-bold text-[#d4e4fa]">
+                          Connect GitHub Account
+                        </h4>
+                        <p className="font-sans text-[12px] text-[#908fa0] mt-0.5 leading-relaxed">
+                          Enter a GitHub Personal Access Token (PAT) with <code className="text-[#c0c1ff] bg-[#122131] px-1 py-0.5 rounded">repo</code> scope to discover, import, and continuously scan your repositories.
+                        </p>
+                      </div>
+                    </div>
+
+                    {githubError && (
+                      <div className="p-3 rounded-lg bg-[#ffb4ab]/10 border border-[#ffb4ab]/30 text-[#ffb4ab] text-[12px] flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>{githubError}</span>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleConnectGithub} className="space-y-3">
+                      <div>
+                        <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
+                          GitHub Personal Access Token (classic or fine-grained)
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          value={githubToken}
+                          onChange={(e) => setGithubToken(e.target.value)}
+                          placeholder="ghp_xxxxxxxxxxxxxxxxxxxx or github_pat_..."
+                          className="w-full bg-[#0d1c2d] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff] font-mono"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <a
+                          href="https://github.com/settings/tokens/new?scopes=repo,read:org,user:email&description=AegisOps+Security+Scanner"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono text-[11px] text-[#8083ff] hover:underline flex items-center gap-1"
+                        >
+                          <span>Generate token on GitHub</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          disabled={loadingGithub || !githubToken.trim()}
+                          className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-semibold"
+                        >
+                          {loadingGithub ? 'Verifying...' : 'Connect GitHub'}
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                )}
               </div>
-            </form>
+            )}
+
+            {/* Tab 2: Manual Git Clone URL */}
+            {modalTab === 'manual' && (
+              <form onSubmit={handleCreateProject} className="space-y-4 mt-4">
+                <div>
+                  <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
+                    Repository Name (e.g. org/repo-name)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="org/repo-name"
+                    className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
+                    Git Clone URL (HTTPS or SSH)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={repoUrl}
+                    onChange={(e) => setRepoUrl(e.target.value)}
+                    placeholder="https://github.com/org/repo-name.git"
+                    className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff] font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
+                    Default Branch
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={defaultBranch}
+                    onChange={(e) => setDefaultBranch(e.target.value)}
+                    placeholder="main"
+                    className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff] font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] text-[#908fa0] uppercase mb-1">
+                    Description (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Core backend payment gateway service"
+                    className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-[12px] text-[#d4e4fa] placeholder-[#908fa0] focus:outline-none focus:border-[#8083ff]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#1c2b3c]">
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="px-4 py-2 text-[12px] text-[#908fa0] hover:text-[#d4e4fa]"
+                  >
+                    Cancel
+                  </button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={loading}
+                    className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-semibold"
+                  >
+                    {loading ? 'Enrolling...' : 'Enroll Repository'}
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

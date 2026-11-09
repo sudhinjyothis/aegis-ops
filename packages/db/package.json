@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "generate": "drizzle-kit generate",
     "migrate": "tsx src/migrate.ts",
+    "reprocess": "tsx src/reprocess.ts",
     "seed": "tsx src/seed.ts"
   },
   "dependencies": {

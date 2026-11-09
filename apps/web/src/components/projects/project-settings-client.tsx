@@ -94,13 +94,13 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
     },
     container: {
       enabled: initialMap.container ?? false,
-      imageTag: 'ghcr.io/acme/payment-api:latest',
+      imageTag: `${project.name || 'app'}:latest`,
       layerCaching: true,
       isEditingTag: false,
     },
     nuclei: {
       enabled: initialMap.nuclei ?? false,
-      targetUrl: 'https://staging-api.acmepay.internal',
+      targetUrl: project.repoUrl ? `${project.repoUrl.replace(/\.git$/, '')}` : 'https://api.internal',
       rateLimit: 150,
     },
   });
@@ -217,13 +217,13 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       },
       container: {
         enabled: initialMap.container ?? false,
-        imageTag: 'ghcr.io/acme/payment-api:latest',
+        imageTag: `${project.name || 'app'}:latest`,
         layerCaching: true,
         isEditingTag: false,
       },
       nuclei: {
         enabled: initialMap.nuclei ?? false,
-        targetUrl: 'https://staging-api.acmepay.internal',
+        targetUrl: project.repoUrl ? `${project.repoUrl.replace(/\.git$/, '')}` : 'https://api.internal',
         rateLimit: 150,
       },
     });

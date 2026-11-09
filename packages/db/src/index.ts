@@ -67,5 +67,30 @@ export async function upsertScanFindings(
   return results;
 }
 
+export async function getSystemSetting(key: string): Promise<string | null> {
+  try {
+    const row = await db.query.systemSettings.findFirst({
+      where: eq(schema.systemSettings.key, key),
+    });
+    return row ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setSystemSetting(key: string, value: string): Promise<void> {
+  try {
+    await db
+      .insert(schema.systemSettings)
+      .values({ key, value, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: schema.systemSettings.key,
+        set: { value, updatedAt: new Date() },
+      });
+  } catch (err) {
+    console.warn(`[DB] Failed to persist system setting "${key}":`, err);
+  }
+}
+
 export * from './schema';
 export { schema };

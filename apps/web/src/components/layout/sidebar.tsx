@@ -17,12 +17,20 @@ import {
   Sparkles,
 } from 'lucide-react';
 
-const navigation = [
+interface NavItem {
+  name: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: string;
+  badgeColor?: string;
+  dot?: boolean;
+}
+
+const navigation: NavItem[] = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Repositories', href: '/projects', icon: FolderGit2, badge: '24' },
-  { name: 'Findings', href: '/findings', icon: ShieldAlert, badge: '2 Critical', badgeColor: 'bg-[#93000a] text-[#ffdad6]' },
-  { name: 'Repo Settings', href: '/projects/demo', icon: SlidersHorizontal, badge: '6 active', badgeColor: 'bg-[#00885d]/30 text-[#4edea3]' },
-  { name: 'Scan Jobs', href: '/jobs', icon: Radar, dot: true },
+  { name: 'Repositories', href: '/projects', icon: FolderGit2 },
+  { name: 'Findings', href: '/findings', icon: ShieldAlert },
+  { name: 'Scan Jobs', href: '/jobs', icon: Radar },
   { name: 'SBOM Explorer', href: '/sbom', icon: Network },
   { name: 'Platform Settings', href: '/scanners', icon: Settings },
 ];
@@ -51,24 +59,23 @@ export function Sidebar() {
         {/* Active Repository Context Quick-Switch / Settings Link */}
         <div className="px-3 pt-3">
           <Link
-            href="/projects/demo"
-            title="Configure scanner integrations & gating rules"
+            href="/projects"
+            title="Browse and enroll repositories"
             className="p-2 rounded-lg bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] flex items-center justify-between transition-colors group cursor-pointer"
           >
             <div className="flex items-center gap-2 overflow-hidden">
-              <GitBranch className="w-4 h-4 text-[#4edea3] shrink-0" />
+              <GitBranch className="w-4 h-4 text-[#8083ff] shrink-0" />
               <div className="flex flex-col truncate">
                 <span className="font-sans text-[12px] text-[#d4e4fa] font-medium truncate group-hover:text-[#c0c1ff] transition-colors">
-                  org/payment-gateway
+                  Enrolled Repositories
                 </span>
-                <span className="font-mono text-[10px] text-[#4edea3] flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3] inline-block animate-pulse" />
-                  main
+                <span className="font-mono text-[10px] text-[#908fa0]">
+                  Fleet Overview
                 </span>
               </div>
             </div>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#1c2b3c] text-[#908fa0] group-hover:text-[#d4e4fa] border border-[#273647]">
-              Settings
+              View
             </span>
           </Link>
         </div>
