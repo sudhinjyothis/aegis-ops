@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { RunnerTelemetry } from '@/components/layout/sidebar';
 
 export function PlatformSettingsClient() {
   const [activeTab, setActiveTab] = useState<'engines' | 'scm' | 'network' | 'notifications' | 'storage'>('engines');
@@ -108,6 +109,26 @@ export function PlatformSettingsClient() {
   const [autoDeleteWorkspaces, setAutoDeleteWorkspaces] = useState(true);
   const [verboseLogging, setVerboseLogging] = useState(false);
 
+  // Runner telemetry state
+  const [runnerTelemetry, setRunnerTelemetry] = useState<RunnerTelemetry | null>(null);
+  const [telemetryLoading, setTelemetryLoading] = useState(true);
+
+  const fetchRunnerTelemetry = async () => {
+    try {
+      const res = await fetch('/api/system/runner', { cache: 'no-store' });
+      const data: RunnerTelemetry = await res.json();
+      setRunnerTelemetry(data);
+    } catch {
+      // keep last known state on transient errors
+    } finally {
+      setTelemetryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRunnerTelemetry();
+  }, []);
+
   // Interactive button states
   const [isReindexing, setIsReindexing] = useState(false);
   const [testWebhookStatus, setTestWebhookStatus] = useState<'idle' | 'sending' | 'success'>('idle');
@@ -126,11 +147,10 @@ export function PlatformSettingsClient() {
     setTimeout(() => setCopiedSecret(false), 2000);
   };
 
-  const handleReindex = () => {
+  const handleReindex = async () => {
     setIsReindexing(true);
-    setTimeout(() => {
-      setIsReindexing(false);
-    }, 1500);
+    await fetchRunnerTelemetry();
+    setIsReindexing(false);
   };
 
   const handleSendTestWebhook = () => {
@@ -256,153 +276,156 @@ export function PlatformSettingsClient() {
             </button>
           </div>
 
-          {/* Engine Status Rows */}
-          <div className="flex flex-col gap-2.5">
-            {/* 1: Gitleaks */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#4edea3]">
-                  <Key className="w-4 h-4 text-[#4edea3]" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">Gitleaks</span>
-                    <span className="font-sans text-[12px] text-[#908fa0]">• Secret Detection</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] text-[#4edea3]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                    <span>Installed: v8.18.2 — Ready</span>
-                  </div>
-                </div>
-              </div>
+          {/* Engine Status Rows — driven by live runner telemetry */}
+          {(() => {
+            const ENGINES: Array<{
+              key: string;
+              name: string;
+              domain: string;
+              icon: React.ComponentType<{ className?: string }>;
+              binaryPath: string;
+            }> = [
+              { key: 'gitleaks',  name: 'Gitleaks',  domain: 'Secret Detection',   icon: Key,            binaryPath: '/usr/local/bin/gitleaks' },
+              { key: 'trivy',     name: 'Trivy',     domain: 'SCA & Vulnerabilities', icon: Layers,       binaryPath: '/usr/local/bin/trivy' },
+              { key: 'opengrep',  name: 'Opengrep',  domain: 'SAST Static Analysis', icon: Code,         binaryPath: '/usr/local/bin/opengrep' },
+              { key: 'checkov',   name: 'Checkov',   domain: 'IaC Configuration',  icon: CloudLightning, binaryPath: '/usr/local/bin/checkov' },
+              { key: 'nuclei',    name: 'Nuclei',    domain: 'DAST Engine',         icon: Flame,          binaryPath: '/usr/local/bin/nuclei' },
+            ];
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7]">
-                  Binary: <span className="text-[#d4e4fa]">/usr/local/bin/gitleaks</span>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#00885d]/30 text-[#4edea3] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#4edea3]/40">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                  Ready
-                </span>
-              </div>
-            </div>
+            const scanners = runnerTelemetry?.scanners ?? {};
+            const runnerOnline = runnerTelemetry?.isOnline ?? false;
 
-            {/* 2: Trivy */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#4edea3]">
-                  <Layers className="w-4 h-4 text-[#4edea3]" />
+            if (telemetryLoading) {
+              return (
+                <div className="flex flex-col gap-2.5">
+                  {ENGINES.map((e) => (
+                    <div
+                      key={e.key}
+                      className="flex items-center gap-3 p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] animate-pulse"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-[#1c2b3c]" />
+                      <div className="flex flex-col gap-1.5 flex-1">
+                        <div className="h-3 w-24 rounded bg-[#1c2b3c]" />
+                        <div className="h-2.5 w-40 rounded bg-[#1c2b3c]" />
+                      </div>
+                      <div className="h-6 w-20 rounded-full bg-[#1c2b3c]" />
+                    </div>
+                  ))}
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">Trivy</span>
-                    <span className="font-sans text-[12px] text-[#908fa0]">• SCA &amp; Vulnerabilities</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] text-[#4edea3]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                    <span>Installed: v0.51.0 — Ready</span>
-                  </div>
-                </div>
-              </div>
+              );
+            }
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7]">
-                  DB Synced: <span className="text-[#4edea3]">2h ago</span> (Offline Bundle)
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#00885d]/30 text-[#4edea3] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#4edea3]/40">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                  Ready
-                </span>
-              </div>
-            </div>
+            return (
+              <div className="flex flex-col gap-2.5">
+                {ENGINES.map((engine) => {
+                  const Icon = engine.icon;
+                  const isAvailable = runnerOnline && (scanners[engine.key] === true);
+                  const isRunnerOffline = !runnerOnline;
 
-            {/* 3: Opengrep */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#4edea3]">
-                  <Code className="w-4 h-4 text-[#4edea3]" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">Opengrep</span>
-                    <span className="font-sans text-[12px] text-[#908fa0]">• SAST Static Analysis</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] text-[#4edea3]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                    <span>Installed: v1.7.0 — Ready</span>
-                  </div>
-                </div>
-              </div>
+                  return (
+                    <div
+                      key={engine.key}
+                      className="flex flex-col md:flex-row md:items-center justify-between p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-8 h-8 rounded-lg border flex items-center justify-center ${
+                            isAvailable
+                              ? 'bg-[#1c2b3c] border-[#273647] text-[#4edea3]'
+                              : 'bg-[#1c2b3c] border-[#273647] text-[#908fa0]'
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 ${isAvailable ? 'text-[#4edea3]' : 'text-[#908fa0]'}`} />
+                        </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7]">
-                  Ruleset: <span className="text-[#d4e4fa]">OWASP Top 10 + CIS Baseline</span>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#00885d]/30 text-[#4edea3] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#4edea3]/40">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                  Ready
-                </span>
-              </div>
-            </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">{engine.name}</span>
+                            <span className="font-sans text-[12px] text-[#908fa0]">• {engine.domain}</span>
+                          </div>
+                          <div
+                            className={`flex items-center gap-1.5 mt-0.5 font-mono text-[11px] ${
+                              isAvailable ? 'text-[#4edea3]' : 'text-[#908fa0]'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isAvailable ? 'bg-[#4edea3]' : 'bg-[#908fa0]'
+                              }`}
+                            />
+                            <span>
+                              {isRunnerOffline
+                                ? 'Runner offline — cannot verify'
+                                : isAvailable
+                                ? 'Binary verified — Ready'
+                                : 'Binary not found on runner'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
 
-            {/* 4: Checkov */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#908fa0]">
-                  <CloudLightning className="w-4 h-4 text-[#908fa0]" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">Checkov</span>
-                    <span className="font-sans text-[12px] text-[#908fa0]">• IaC Configuration</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] text-[#908fa0]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
-                    <span>Engine Inactive</span>
-                  </div>
-                </div>
-              </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7]">
+                          Binary: <span className="text-[#d4e4fa]">{engine.binaryPath}</span>
+                        </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#908fa0]">
-                  Policy enforcement inactive
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#1c2b3c] text-[#908fa0] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#273647]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
-                  Disabled
-                </span>
-              </div>
-            </div>
+                        {isRunnerOffline ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#1c2b3c] text-[#908fa0] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#273647]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
+                            Runner Offline
+                          </span>
+                        ) : isAvailable ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#00885d]/30 text-[#4edea3] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#4edea3]/40">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
+                            Ready
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#3d1a1a]/50 text-[#ffb4ab] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#ffb4ab]/30">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab]" />
+                            Not Found
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
 
-            {/* 5: Nuclei */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#908fa0]">
-                  <Flame className="w-4 h-4 text-[#908fa0]" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">Nuclei</span>
-                    <span className="font-sans text-[12px] text-[#908fa0]">• DAST Engine</span>
+                {/* Runner summary bar */}
+                <div className="mt-1 flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#010f1f] border border-[#1c2b3c]">
+                  <div className="flex items-center gap-2 font-mono text-[11px] text-[#908fa0]">
+                    <span>Runner:</span>
+                    {runnerOnline ? (
+                      <>
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4edea3] opacity-60" />
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-[#4edea3]" />
+                        </span>
+                        <span className="text-[#4edea3]">Online</span>
+                        <span className="text-[#273647]">•</span>
+                        <span className="text-[#c7c4d7]">{runnerTelemetry?.version ?? 'v0.1.0'}</span>
+                        <span className="text-[#273647]">•</span>
+                        <span>{runnerTelemetry?.platform}/{runnerTelemetry?.arch}</span>
+                        {typeof runnerTelemetry?.heartbeatAgeSeconds === 'number' && (
+                          <>
+                            <span className="text-[#273647]">•</span>
+                            <span>heartbeat {runnerTelemetry.heartbeatAgeSeconds}s ago</span>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-[#908fa0]" />
+                        <span className="text-[#908fa0]">Offline — awaiting heartbeat</span>
+                      </>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] text-[#908fa0]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
-                    <span>Engine Inactive</span>
+                  <div className="font-mono text-[11px] text-[#908fa0]">
+                    {Object.values(scanners).filter(Boolean).length} / {ENGINES.length} engines ready
                   </div>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#908fa0]">
-                  Network egress restricted
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#1c2b3c] text-[#908fa0] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#273647]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
-                  Disabled
-                </span>
-              </div>
-            </div>
-          </div>
+            );
+          })()}
         </section>
 
         {/* SECTION 2: Git Platform & SCM Integration */}
