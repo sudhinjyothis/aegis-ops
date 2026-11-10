@@ -150,6 +150,18 @@ docker compose exec aegisops-web npm run --workspace=packages/db seed
 - **HTTPS**: `https://localhost` (or your host IP)
 - **HTTP**: `http://localhost` (redirects automatically to HTTPS)
 
+#### Default Administrative Credentials
+
+On a fresh installation, log in with the initial super administrator credentials:
+
+| Field | Default Value |
+| :--- | :--- |
+| **Username** | `admin` |
+| **Initial Password** | `AegisOps_Admin_2026!` |
+| **Role** | Super Admin (`admin`) |
+
+Upon your first sign-in using the default credentials, you will be required to change your password immediately before accessing the dashboard and platform features.
+
 ---
 
 ## Repository Configuration (`.aegisops.yml`)

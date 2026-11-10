@@ -1,4 +1,5 @@
 import { pool } from './index';
+import { hashPassword } from './auth';
 
 async function runManualMigration() {
   console.log('Running AegisOps database schema initialization...');
@@ -105,6 +106,42 @@ async function runManualMigration() {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+
+    // 6. Users & Access Management (Air-Gapped Local Auth & RBAC)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        username TEXT NOT NULL UNIQUE,
+        email TEXT,
+        name TEXT,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'admin',
+        must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        last_login_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS users_username_idx ON users (username);
+      CREATE INDEX IF NOT EXISTS users_email_idx ON users (email);
+    `);
+
+    // Seed default super admin if database has no users
+    const userCountRes = await client.query('SELECT COUNT(*) FROM users');
+    if (parseInt(userCountRes.rows[0].count, 10) === 0) {
+      const defaultAdminUsername = process.env.DEFAULT_ADMIN_USERNAME || 'admin';
+      const defaultAdminEmail = process.env.DEFAULT_ADMIN_EMAIL || 'admin@aegisops.internal';
+      const defaultAdminPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'AegisOps_Admin_2026!';
+      const initialHash = hashPassword(defaultAdminPassword);
+
+      await client.query(`
+        INSERT INTO users (username, email, name, password_hash, role, must_change_password, is_active)
+        VALUES ($1, $2, $3, $4, 'admin', TRUE, TRUE)
+        ON CONFLICT (username) DO NOTHING
+      `, [defaultAdminUsername, defaultAdminEmail, 'AegisOps Super Admin', initialHash]);
+
+      console.log(`[Migration] Seeded default super admin "${defaultAdminUsername}" (password change required on first sign-in).`);
+    }
 
     await client.query('COMMIT');
     console.log('Database initialization completed successfully.');

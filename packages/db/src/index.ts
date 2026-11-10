@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import * as schema from './schema';
 import { eq, and, sql } from 'drizzle-orm';
 import type { NewFinding } from './schema/findings';
+import { hashPassword } from './auth';
 
 const connectionString =
   process.env.DATABASE_URL ||
@@ -92,5 +93,59 @@ export async function setSystemSetting(key: string, value: string): Promise<void
   }
 }
 
+/**
+ * Ensures the `users` table exists and seeds the initial super admin account
+ * if no user accounts exist in the database.
+ */
+export async function ensureDefaultAdminUser(): Promise<void> {
+  try {
+    const check = await pool.query(`
+      SELECT EXISTS (
+        SELECT FROM information_schema.tables 
+        WHERE table_schema = 'public' AND table_name = 'users'
+      );
+    `);
+
+    if (!check.rows[0]?.exists) {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS users (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          username TEXT NOT NULL UNIQUE,
+          email TEXT,
+          name TEXT,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'admin',
+          must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+          is_active BOOLEAN NOT NULL DEFAULT TRUE,
+          last_login_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS users_username_idx ON users (username);
+        CREATE INDEX IF NOT EXISTS users_email_idx ON users (email);
+      `);
+    }
+
+    const countRes = await pool.query('SELECT COUNT(*) FROM users');
+    if (parseInt(countRes.rows[0]?.count || '0', 10) === 0) {
+      const defaultAdminUsername = process.env.DEFAULT_ADMIN_USERNAME || 'admin';
+      const defaultAdminEmail = process.env.DEFAULT_ADMIN_EMAIL || 'admin@aegisops.internal';
+      const defaultAdminPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'AegisOps_Admin_2026!';
+      const initialHash = hashPassword(defaultAdminPassword);
+
+      await pool.query(`
+        INSERT INTO users (username, email, name, password_hash, role, must_change_password, is_active)
+        VALUES ($1, $2, $3, $4, 'admin', TRUE, TRUE)
+        ON CONFLICT (username) DO NOTHING
+      `, [defaultAdminUsername, defaultAdminEmail, 'AegisOps Super Admin', initialHash]);
+
+      console.log(`[DB] Seeded default super admin "${defaultAdminUsername}" (password change required on first login).`);
+    }
+  } catch (err) {
+    console.error('[DB] Failed to ensure default admin user:', err);
+  }
+}
+
 export * from './schema';
+export * from './auth';
 export { schema };
