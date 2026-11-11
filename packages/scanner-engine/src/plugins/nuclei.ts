@@ -12,7 +12,7 @@ export class NucleiPlugin extends BaseScannerPlugin {
   readonly description =
     'Fast and customizable vulnerability scanner targeting live web services and API endpoints.';
   readonly binaryPath: string = process.env.NUCLEI_BINARY_PATH || '/usr/local/bin/nuclei';
-  readonly isImplemented = false; // Stub - Active in Milestone 5
+  readonly isImplemented = true;
   readonly milestone = 5;
 
   public buildCommand(
@@ -24,5 +24,9 @@ export class NucleiPlugin extends BaseScannerPlugin {
       command: this.binaryPath,
       args: ['-target', target, '-sarif-export', reportOutputPath, '-silent'],
     };
+  }
+
+  protected override isAcceptableExitCode(code: number | null): boolean {
+    return code === 0 || code === 1;
   }
 }

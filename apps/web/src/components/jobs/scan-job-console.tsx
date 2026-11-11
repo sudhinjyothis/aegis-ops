@@ -237,9 +237,9 @@ export function ScanJobConsole({ job }: { job?: any }) {
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 px-3 py-1 rounded bg-[#0d1c2d] border border-[#1c2b3c] text-[#c7c4d7] font-mono text-[11px]">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#4edea3] animate-pulse" />
-            <span className="text-[#d4e4fa]">EC2 Worker Pool 1</span>
+            <span className="text-[#d4e4fa]">Security Runner Node</span>
             <span className="text-[#908fa0]">|</span>
-            <span className="text-[#908fa0]">i-0f92b7c4a (ap-southeast-2)</span>
+            <span className="text-[#908fa0]">Queue: aegisops-scan-jobs</span>
           </div>
 
           <div className="flex items-center gap-1 font-mono text-[11px] text-[#908fa0]">
@@ -537,9 +537,9 @@ export function ScanJobConsole({ job }: { job?: any }) {
             <div className="flex items-center justify-between pt-1 font-mono text-[10px] text-[#908fa0]">
               <div className="flex items-center gap-1">
                 <Zap className="w-3 h-3 text-[#4edea3]" />
-                <span>Worker Pool: AWS EC2 Sandbox</span>
+                <span>Runner Engine: Sandbox Isolated</span>
               </div>
-              <span>Linux x86_64</span>
+              <span>Standalone Daemon</span>
             </div>
           </div>
 

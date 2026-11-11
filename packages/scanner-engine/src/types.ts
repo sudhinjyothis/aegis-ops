@@ -31,6 +31,12 @@ export interface NormalizedFinding {
   fingerprint: string;
   status: FindingStatus;
   rawSarif: Record<string, unknown>;
+  cveId?: string | null;
+  cvssScore?: string | number | null;
+  cvssVector?: string | null;
+  epssScore?: string | number | null;
+  epssPercentile?: string | number | null;
+  enrichedAt?: Date | null;
 }
 
 export interface ScanExecutionResult {

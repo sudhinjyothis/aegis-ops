@@ -14,7 +14,7 @@ export default async function ProjectsPage() {
       with: {
         integrations: true,
         scanJobs: {
-          limit: 3,
+          limit: 10,
           orderBy: [desc(schema.scanJobs.createdAt)],
         },
         findings: true,
@@ -24,11 +24,20 @@ export default async function ProjectsPage() {
     console.error('Projects page fetch error:', err);
   }
 
+  const totalCriticals = projects.reduce(
+    (acc, p) =>
+      acc +
+      (p.findings?.filter((f: any) => f.severity === 'CRITICAL' && f.status === 'OPEN').length ||
+        0),
+    0
+  );
+
   return (
     <div className="flex-1 flex flex-col">
       <Header
         title="Projects & Repositories"
         subtitle="Manage DevSecOps repositories, scanner integrations, and scan triggers"
+        criticalCount={totalCriticals}
       />
       <div className="p-6 w-full max-w-[1700px] mx-auto">
         <ProjectListClient initialProjects={projects as any} />

@@ -85,13 +85,23 @@ export abstract class BaseScannerPlugin implements ScannerPlugin {
 
           try {
             // Read generated SARIF report file if present
-            const fileExists = await fs
-              .access(reportOutputPath)
+            let actualReportPath = reportOutputPath;
+            let fileExists = await fs
+              .access(actualReportPath)
               .then(() => true)
               .catch(() => false);
 
+            if (!fileExists) {
+              // Checkov and other tools may output to <tempDir>/results_sarif.sarif
+              const altPath = path.join(tempDir, 'results_sarif.sarif');
+              if (await fs.access(altPath).then(() => true).catch(() => false)) {
+                actualReportPath = altPath;
+                fileExists = true;
+              }
+            }
+
             if (fileExists) {
-              const fileContent = await fs.readFile(reportOutputPath, 'utf-8');
+              const fileContent = await fs.readFile(actualReportPath, 'utf-8');
               if (fileContent.trim().length > 0) {
                 rawReportObj = JSON.parse(fileContent);
                 findings = this.parseSarif(rawReportObj!);

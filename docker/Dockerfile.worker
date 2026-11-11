@@ -2,22 +2,48 @@
 # AegisOps Worker - Multi-Stage Container with Bundled Security Binaries
 # ==============================================================================
 
-# Milestone 1: Gitleaks (Standalone static Go binary)
+# 1. Gitleaks (Secrets scanner)
 FROM zricethezav/gitleaks:latest AS gitleaks
+
+# 2. Trivy (SCA & SBOM scanner)
+FROM aquasec/trivy:latest AS trivy
+
+# 3. Nuclei (DAST scanner)
+FROM projectdiscovery/nuclei:latest AS nuclei
 
 # Worker Runtime Base
 FROM node:20-alpine AS base
 WORKDIR /app
 
-# Install git, bash, ca-certificates, and openssh for cloning & inspecting repositories
-RUN apk add --no-cache git bash ca-certificates openssh-client
+# Install runtime dependencies: git, bash, ca-certificates, openssh, wget, python3, pip
+RUN apk add --no-cache git bash ca-certificates openssh-client wget python3 py3-pip
 
-# Copy Gitleaks binary from official image
+# 1. Copy Gitleaks binary
 COPY --from=gitleaks /usr/bin/gitleaks /usr/local/bin/gitleaks
 RUN chmod +x /usr/local/bin/gitleaks
 
-# Verify binary works in container
-RUN /usr/local/bin/gitleaks version
+# 2. Copy Trivy binary
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+RUN chmod +x /usr/local/bin/trivy
+
+# 3. Copy Nuclei binary
+COPY --from=nuclei /usr/local/bin/nuclei /usr/local/bin/nuclei
+RUN chmod +x /usr/local/bin/nuclei
+
+# 4. Download Opengrep standalone musllinux binary (SAST)
+RUN wget -q -O /usr/local/bin/opengrep https://github.com/opengrep/opengrep/releases/download/v1.33.1/opengrep_musllinux_x86 && \
+    chmod +x /usr/local/bin/opengrep
+
+# 5. Install Checkov (IaC scanner)
+RUN pip install --no-cache-dir --break-system-packages checkov && \
+    ln -sf /usr/bin/checkov /usr/local/bin/checkov
+
+# Verify all scanner binaries in container build
+RUN /usr/local/bin/gitleaks version && \
+    /usr/local/bin/trivy version && \
+    /usr/local/bin/opengrep --version && \
+    /usr/local/bin/nuclei -version && \
+    /usr/local/bin/checkov --version
 
 # Prepare working directory for repo checkouts
 RUN mkdir -p /tmp/aegisops-scans && chmod 777 /tmp/aegisops-scans
@@ -38,6 +64,10 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV GITLEAKS_BINARY_PATH=/usr/local/bin/gitleaks
+ENV TRIVY_BINARY_PATH=/usr/local/bin/trivy
+ENV OPENGREP_BINARY_PATH=/usr/local/bin/opengrep
+ENV CHECKOV_BINARY_PATH=/usr/local/bin/checkov
+ENV NUCLEI_BINARY_PATH=/usr/local/bin/nuclei
 ENV SCANNER_WORK_DIR=/tmp/aegisops-scans
 
 COPY --from=deps /app/node_modules ./node_modules

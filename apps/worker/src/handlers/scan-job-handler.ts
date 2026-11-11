@@ -2,9 +2,10 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { db, schema, upsertScanFindings, getSystemSetting } from '@aegisops/db';
+import { db, schema, upsertScanFindings, upsertSbomComponents, getSystemSetting } from '@aegisops/db';
+import { VulnerabilityEnricher } from '../jobs/enrichment';
 import { eq, and } from 'drizzle-orm';
-import { ScannerRegistry } from '@aegisops/scanner-engine';
+import { ScannerRegistry, LicenseEnricher } from '@aegisops/scanner-engine';
 import type { ToolId } from '@aegisops/scanner-engine';
 
 const execFileAsync = promisify(execFile);
@@ -87,6 +88,48 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
 
     await execFileAsync('git', cloneArgs, { timeout: 120000 });
 
+    // 3b. Pre-scan Dependency Manifest Normalization:
+    // Trivy's SCA engine requires a lockfile (package-lock.json / yarn.lock / pnpm-lock.yaml)
+    // to resolve exact dependency trees. If package.json exists without a lockfile,
+    // generate package-lock.json in root and immediate submodules.
+    if (toolId === 'trivy') {
+      try {
+        const checkAndGenerateLockfile = async (dir: string) => {
+          const pkgJsonPath = path.join(dir, 'package.json');
+          const hasPkg = await fs.stat(pkgJsonPath).then(() => true).catch(() => false);
+          if (!hasPkg) return;
+
+          const hasLock = await Promise.all([
+            fs.stat(path.join(dir, 'package-lock.json')).then(() => true).catch(() => false),
+            fs.stat(path.join(dir, 'yarn.lock')).then(() => true).catch(() => false),
+            fs.stat(path.join(dir, 'pnpm-lock.yaml')).then(() => true).catch(() => false),
+          ]).then((res) => res.some(Boolean));
+
+          if (!hasLock) {
+            const relPath = path.relative(targetDir, dir) || 'root';
+            console.log(`[Worker] Detected package.json in ${relPath} without a lockfile. Generating package-lock.json for Trivy SCA...`);
+            await execFileAsync(
+              'npm',
+              ['install', '--package-lock-only', '--legacy-peer-deps', '--ignore-scripts'],
+              { cwd: dir, timeout: 180000 }
+            );
+            console.log(`[Worker] Generated package-lock.json successfully in ${relPath}.`);
+          }
+        };
+
+        await checkAndGenerateLockfile(targetDir);
+
+        const entries = await fs.readdir(targetDir, { withFileTypes: true }).catch(() => []);
+        for (const entry of entries) {
+          if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+            await checkAndGenerateLockfile(path.join(targetDir, entry.name));
+          }
+        }
+      } catch (lockErr) {
+        console.warn('[Worker] Pre-scan lockfile generation warning:', lockErr);
+      }
+    }
+
     // 4. Resolve scanner plugin from registry
     const plugin = ScannerRegistry.get(toolId);
     if (!plugin) {
@@ -131,8 +174,258 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
         fingerprint: f.fingerprint,
         status: f.status,
         rawSarif: f.rawSarif,
+        cveId: f.cveId,
+        cvssScore: f.cvssScore ? String(f.cvssScore) : null,
+        cvssVector: f.cvssVector,
+        epssScore: f.epssScore ? String(f.epssScore) : null,
+        epssPercentile: f.epssPercentile ? String(f.epssPercentile) : null,
+        enrichedAt: f.enrichedAt,
       }))
     );
+
+    // 6b. Automatically trigger threat intelligence enrichment for CVE findings
+    try {
+      await VulnerabilityEnricher.backfillFindings();
+    } catch (enrichErr) {
+      console.warn('[Worker] Post-scan vulnerability enrichment warning:', enrichErr);
+    }
+
+    // 6c. If Trivy and generateSbom is explicitly enabled, perform CycloneDX 1.5 SBOM scan
+    const isSbomEnabled = Boolean((integration?.config as any)?.generateSbom);
+    if (toolId === 'trivy') {
+      if (isSbomEnabled) {
+        console.log(`[Worker] CycloneDX SBOM generation is ENABLED for project ${projectId}. Running Trivy CycloneDX scan...`);
+        const sbomOutputPath = path.join(workDir, `sbom-${scanJobId}.cdx.json`);
+        try {
+          const trivyBin = process.env.TRIVY_BINARY_PATH || '/usr/local/bin/trivy';
+          await execFileAsync(
+            trivyBin,
+            ['fs', '--format', 'cyclonedx', '--include-dev-deps', '--output', sbomOutputPath, targetDir],
+            { timeout: 300000, maxBuffer: 50 * 1024 * 1024 }
+          );
+
+          const sbomRaw = await fs.readFile(sbomOutputPath, 'utf-8');
+          const cdx = JSON.parse(sbomRaw);
+          const rawComponents = Array.isArray(cdx.components) ? cdx.components : [];
+
+          // 1. Resolve directly declared package names from primary manifests (root and submodules)
+          const directNames = new Set<string>();
+          const parsePackageJsonDeps = async (filePath: string) => {
+            try {
+              const content = await fs.readFile(filePath, 'utf-8');
+              const pkg = JSON.parse(content);
+              if (pkg.dependencies && typeof pkg.dependencies === 'object') {
+                Object.keys(pkg.dependencies).forEach((k) => directNames.add(k.toLowerCase()));
+              }
+              if (pkg.devDependencies && typeof pkg.devDependencies === 'object') {
+                Object.keys(pkg.devDependencies).forEach((k) => directNames.add(k.toLowerCase()));
+              }
+            } catch {
+              // Ignore invalid or missing file
+            }
+          };
+
+          await parsePackageJsonDeps(path.join(targetDir, 'package.json'));
+
+          try {
+            const subEntries = await fs.readdir(targetDir, { withFileTypes: true }).catch(() => []);
+            for (const sub of subEntries) {
+              if (sub.isDirectory() && !sub.name.startsWith('.') && sub.name !== 'node_modules') {
+                await parsePackageJsonDeps(path.join(targetDir, sub.name, 'package.json'));
+              }
+            }
+          } catch {
+            // Ignore
+          }
+
+          // Python requirements.txt, Pipfile, pyproject.toml
+          try {
+            const reqsPath = path.join(targetDir, 'requirements.txt');
+            const reqsContent = await fs.readFile(reqsPath, 'utf-8');
+            reqsContent.split('\n').forEach((line) => {
+              const clean = line.trim().split(/[=><~;]/)[0]?.trim().toLowerCase();
+              if (clean && !clean.startsWith('#')) directNames.add(clean);
+            });
+          } catch {
+            // Not a Python requirements.txt project
+          }
+
+          try {
+            const pipfilePath = path.join(targetDir, 'Pipfile');
+            const pipfileContent = await fs.readFile(pipfilePath, 'utf-8');
+            let inPackages = false;
+            pipfileContent.split('\n').forEach((line) => {
+              const trimmed = line.trim();
+              if (trimmed.startsWith('[')) {
+                inPackages = trimmed === '[packages]' || trimmed === '[dev-packages]';
+              } else if (inPackages && trimmed && !trimmed.startsWith('#')) {
+                const pkg = trimmed.split('=')[0]?.trim().toLowerCase();
+                if (pkg) directNames.add(pkg);
+              }
+            });
+          } catch {
+            // Not a Pipfile project
+          }
+
+          // Go go.mod
+          try {
+            const goModPath = path.join(targetDir, 'go.mod');
+            const goModContent = await fs.readFile(goModPath, 'utf-8');
+            goModContent.split('\n').forEach((line) => {
+              const trimmed = line.trim();
+              if (trimmed && !trimmed.startsWith('//') && !trimmed.includes('// indirect')) {
+                const parts = trimmed.split(/\s+/);
+                const mod = parts[0] === 'require' ? parts[1] : parts[0];
+                if (mod && mod.includes('/')) directNames.add(mod.toLowerCase());
+              }
+            });
+          } catch {
+            // Not a Go project
+          }
+
+          // Java Maven pom.xml
+          try {
+            const pomPath = path.join(targetDir, 'pom.xml');
+            const pomContent = await fs.readFile(pomPath, 'utf-8');
+            const artifactMatches = pomContent.matchAll(/<artifactId>([^<]+)<\/artifactId>/g);
+            for (const match of artifactMatches) {
+              if (match[1]) directNames.add(match[1].trim().toLowerCase());
+            }
+          } catch {
+            // Not a Maven project
+          }
+
+          // Rust Cargo.toml
+          try {
+            const cargoPath = path.join(targetDir, 'Cargo.toml');
+            const cargoContent = await fs.readFile(cargoPath, 'utf-8');
+            let inDeps = false;
+            cargoContent.split('\n').forEach((line) => {
+              const trimmed = line.trim();
+              if (trimmed.startsWith('[')) {
+                inDeps = trimmed.startsWith('[dependencies') || trimmed.startsWith('[dev-dependencies');
+              } else if (inDeps && trimmed && !trimmed.startsWith('#')) {
+                const pkg = trimmed.split('=')[0]?.trim().toLowerCase();
+                if (pkg) directNames.add(pkg);
+              }
+            });
+          } catch {
+            // Not a Cargo project
+          }
+
+          // PHP composer.json
+          try {
+            const composerPath = path.join(targetDir, 'composer.json');
+            const composerContent = await fs.readFile(composerPath, 'utf-8');
+            const compJson = JSON.parse(composerContent);
+            if (compJson.require && typeof compJson.require === 'object') {
+              Object.keys(compJson.require).forEach((k) => directNames.add(k.toLowerCase()));
+            }
+            if (compJson['require-dev'] && typeof compJson['require-dev'] === 'object') {
+              Object.keys(compJson['require-dev']).forEach((k) => directNames.add(k.toLowerCase()));
+            }
+          } catch {
+            // Not a Composer project
+          }
+
+          // 2. Collect direct dependency bom-refs from CycloneDX dependency tree
+          const directRefs = new Set<string>();
+          if (Array.isArray(cdx.dependencies)) {
+            const rootBomRef = cdx.metadata?.component?.['bom-ref'];
+            if (rootBomRef) {
+              const rootNode = cdx.dependencies.find((d: any) => d.ref === rootBomRef);
+              if (rootNode && Array.isArray(rootNode.dependsOn)) {
+                rootNode.dependsOn.forEach((ref: string) => directRefs.add(ref));
+              }
+            } else if (cdx.dependencies.length > 0 && Array.isArray(cdx.dependencies[0]?.dependsOn)) {
+              cdx.dependencies[0].dependsOn.forEach((ref: string) => directRefs.add(ref));
+            }
+          }
+
+          const parsedComponents = rawComponents
+            .filter((comp: any) => {
+              const nameLower = (comp.name || '').toLowerCase();
+              // Discard lockfiles and manifest filenames falsely ingested as components
+              return !/package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum|cargo\.lock|composer\.lock|pipfile\.lock|poetry\.lock|gemfile\.lock|packages\.lock\.json/i.test(nameLower);
+            })
+            .map((comp: any) => {
+              const purl = comp.purl || comp['bom-ref'] || `pkg:generic/${comp.name}@${comp.version || '0.0.0'}`;
+
+              let ecosystem = 'npm';
+              const purlLower = purl.toLowerCase();
+              if (purlLower.startsWith('pkg:npm/')) ecosystem = 'npm';
+              else if (purlLower.startsWith('pkg:pypi/')) ecosystem = 'pypi';
+              else if (purlLower.startsWith('pkg:golang/') || purlLower.startsWith('pkg:go/')) ecosystem = 'go';
+              else if (purlLower.startsWith('pkg:maven/')) ecosystem = 'mvn';
+              else if (purlLower.startsWith('pkg:cargo/')) ecosystem = 'cargo';
+              else if (purlLower.startsWith('pkg:deb/')) ecosystem = 'deb';
+              else if (purlLower.startsWith('pkg:composer/')) ecosystem = 'composer';
+              else if (purlLower.startsWith('pkg:nuget/')) ecosystem = 'nuget';
+
+              let compType = 'Library';
+              if (comp.type === 'framework') compType = 'Framework';
+              else if (comp.type === 'operating-system') compType = 'Container Base';
+
+              let license = 'Unknown';
+              if (Array.isArray(comp.licenses) && comp.licenses.length > 0) {
+                license = comp.licenses
+                  .map((l: any) => l.license?.id || l.license?.name || l.expression)
+                  .filter(Boolean)
+                  .join(' OR ') || 'Unknown';
+              }
+
+              let licenseRisk: 'permissive' | 'copyleft' | 'unknown' = 'unknown';
+              if (license !== 'Unknown') {
+                const licLower = license.toLowerCase();
+                if (/gpl|agpl|lgpl|mpl|epl|cddl|sspl/i.test(licLower)) {
+                  licenseRisk = 'copyleft';
+                } else if (/mit|apache|bsd|isc|unlicense|cc0|python|zlib|artistic/i.test(licLower)) {
+                  licenseRisk = 'permissive';
+                }
+              }
+
+              const bomRef = comp['bom-ref'] || comp.purl || '';
+              const compNameLower = (comp.name || '').toLowerCase();
+              const isDirect =
+                directNames.has(compNameLower) ||
+                directRefs.has(bomRef) ||
+                directRefs.has(comp.name);
+
+              return {
+                name: comp.name || 'unnamed-component',
+                version: comp.version || '0.0.0',
+                ecosystem,
+                purl,
+                type: compType,
+                dependencyPath: isDirect
+                  ? 'Direct Dependency (Declared in manifest)'
+                  : 'Transitive Dependency (Resolved in lockfile)',
+                isDirect,
+                license,
+                licenseRisk,
+                rawComponent: comp,
+              };
+            });
+
+          console.log(`[Worker] Resolving licenses & compliance risks for ${parsedComponents.length} CycloneDX components...`);
+          try {
+            await LicenseEnricher.enrichComponents(parsedComponents);
+          } catch (licErr) {
+            console.warn('[Worker] License enrichment non-blocking warning:', licErr);
+          }
+
+          console.log(`[Worker] Persisting ${parsedComponents.length} CycloneDX components to database...`);
+          await upsertSbomComponents(projectId, scanJobId, parsedComponents);
+          console.log(`[Worker] CycloneDX 1.5 SBOM indexed successfully with ${parsedComponents.length} components.`);
+        } catch (sbomErr: any) {
+          console.warn('[Worker] Trivy CycloneDX SBOM generation error:', sbomErr?.message || sbomErr);
+        } finally {
+          await fs.rm(sbomOutputPath, { force: true }).catch(() => {});
+        }
+      } else {
+        console.log(`[Worker] CycloneDX SBOM generation is disabled for project ${projectId}. Skipping SBOM scan.`);
+      }
+    }
 
     // 7. Update scan job status to completed
     await db

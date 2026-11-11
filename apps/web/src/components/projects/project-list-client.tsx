@@ -16,18 +16,16 @@ import {
   XCircle,
   X,
   Search,
-  Filter,
-  ArrowRight,
-  ShieldAlert,
   Zap,
-  MoreVertical,
-  ChevronDown,
-  Lock,
-  Globe,
   RefreshCw,
-  Check,
   Star,
   FolderGit2,
+  Globe,
+  Lock,
+  ShieldCheck,
+  ShieldAlert,
+  Clock,
+  Activity,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,6 +39,14 @@ function GithubIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
+export const SUPPORTED_SCANNER_TOOLS = [
+  { id: 'gitleaks', code: 'GL', name: 'Gitleaks Secrets', domain: 'Secrets' },
+  { id: 'trivy', code: 'TR', name: 'Trivy SCA & SBOM', domain: 'SCA' },
+  { id: 'opengrep', code: 'OG', name: 'Opengrep SAST', domain: 'SAST' },
+  { id: 'checkov', code: 'CK', name: 'Checkov IaC', domain: 'IaC' },
+  { id: 'nuclei', code: 'NC', name: 'Nuclei DAST', domain: 'DAST' },
+] as const;
+
 export interface ProjectWithDetails {
   id: string;
   name: string;
@@ -48,24 +54,46 @@ export interface ProjectWithDetails {
   defaultBranch: string;
   description?: string | null;
   createdAt: string | Date;
-  language?: string;
-  policyProfile?: string;
-  grade?: string;
   integrations?: Array<{
     toolId: string;
     enabled: boolean;
   }>;
   scanJobs?: Array<{
     id: string;
+    toolId: string;
     status: string;
     findingsCount?: number;
-    createdAt?: string;
+    durationMs?: number | null;
+    completedAt?: string | Date | null;
+    createdAt?: string | Date | null;
+    trigger?: string;
+    commitSha?: string | null;
+    branch?: string | null;
   }>;
   findings?: Array<{
     id: string;
     severity: string;
     status: string;
   }>;
+}
+
+function formatTimeAgo(dateInput?: string | Date | null): string {
+  if (!dateInput) return 'Never';
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return 'Never';
+  const now = new Date();
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+  if (seconds < 45) return 'Just now';
+  if (seconds < 90) return '1m ago';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
 }
 
 export function ProjectListClient({
@@ -75,16 +103,68 @@ export function ProjectListClient({
 }) {
   const router = useRouter();
 
-  // Real enrolled database projects only
-  const projects =
-    initialProjects && initialProjects.length > 0
-      ? initialProjects.map((p) => ({
-          ...p,
-          grade: p.findings && p.findings.some((f) => f.severity === 'CRITICAL') ? 'D' : 'A',
-          language: p.language || 'Git Repository',
-          policyProfile: p.policyProfile || 'Default Policy',
-        }))
-      : [];
+  // Process and compute live telemetry for each real database project
+  const projects = (initialProjects || []).map((p) => {
+    const openCriticals =
+      p.findings?.filter((f) => f.severity === 'CRITICAL' && f.status === 'OPEN').length || 0;
+    const openHighs =
+      p.findings?.filter((f) => f.severity === 'HIGH' && f.status === 'OPEN').length || 0;
+    const openMediums =
+      p.findings?.filter((f) => f.severity === 'MEDIUM' && f.status === 'OPEN').length || 0;
+    const openLows =
+      p.findings?.filter(
+        (f) => (f.severity === 'LOW' || f.severity === 'INFO') && f.status === 'OPEN'
+      ).length || 0;
+
+    const totalOpenFindings = openCriticals + openHighs + openMediums + openLows;
+
+    // Zero-trust grade assignment based on open vulnerability profile
+    let grade: 'A' | 'B' | 'C' | 'D' = 'A';
+    if (openCriticals > 0) {
+      grade = 'D';
+    } else if (openHighs > 0) {
+      grade = 'C';
+    } else if (openMediums > 0) {
+      grade = 'B';
+    }
+
+    const latestScan = p.scanJobs && p.scanJobs.length > 0 ? p.scanJobs[0] : null;
+
+    return {
+      ...p,
+      openCriticals,
+      openHighs,
+      openMediums,
+      openLows,
+      totalOpenFindings,
+      grade,
+      latestScan,
+    };
+  });
+
+  // Calculate live Fleet Telemetry metrics
+  const totalProjects = projects.length;
+  const tierABCount = projects.filter((p) => p.grade === 'A' || p.grade === 'B').length;
+  const fleetPosturePercent = totalProjects > 0 ? Math.round((tierABCount / totalProjects) * 100) : 100;
+  const zeroCriticalCount = projects.filter((p) => p.openCriticals === 0).length;
+
+  const totalPossibleGates = totalProjects * SUPPORTED_SCANNER_TOOLS.length;
+  const activeGatesCount = projects.reduce(
+    (acc, p) => acc + (p.integrations?.filter((i) => i.enabled).length || 0),
+    0
+  );
+
+  const completedScanJobs = projects
+    .flatMap((p) => p.scanJobs || [])
+    .filter((j) => j.status === 'completed' && j.durationMs && j.durationMs > 0);
+
+  const avgLatencyMs =
+    completedScanJobs.length > 0
+      ? Math.round(
+          completedScanJobs.reduce((acc, j) => acc + (j.durationMs || 0), 0) /
+            completedScanJobs.length
+        )
+      : null;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState('ALL');
@@ -92,7 +172,7 @@ export function ProjectListClient({
   const [loading, setLoading] = useState(false);
   const [scanningId, setScanningId] = useState<string | null>(null);
 
-  // Form states
+  // Manual enrollment form states
   const [name, setName] = useState('');
   const [repoUrl, setRepoUrl] = useState('');
   const [defaultBranch, setDefaultBranch] = useState('main');
@@ -202,7 +282,6 @@ export function ProjectListClient({
       });
       const data = await res.json();
       if (data.success) {
-        alert(`Enrolled "${repo.full_name}" into AegisOps! Gitleaks scan job initiated.`);
         setIsModalOpen(false);
         router.refresh();
       } else {
@@ -224,7 +303,7 @@ export function ProjectListClient({
   const filteredProjects = projects.filter((proj) => {
     const matchesSearch =
       proj.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (proj.language && proj.language.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      proj.repoUrl.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (proj.description && proj.description.toLowerCase().includes(searchQuery.toLowerCase()));
 
     const matchesGrade = gradeFilter === 'ALL' || proj.grade === gradeFilter;
@@ -268,7 +347,6 @@ export function ProjectListClient({
       });
       const data = await res.json();
       if (data.success) {
-        alert('Scan job queued into PostgreSQL (pg-boss)!');
         router.refresh();
       } else {
         alert(data.error || 'Scan trigger failed');
@@ -281,7 +359,7 @@ export function ProjectListClient({
   };
 
   return (
-    <div className="w-full flex flex-col text-[#d4e4fa] pb-12">
+    <div className="w-full flex flex-col text-[#d4e4fa] pb-12 select-none">
       {/* Top View Sub-Header / Controls Area */}
       <div className="flex flex-col gap-4 mb-6">
         {/* Title Area & CTA */}
@@ -292,7 +370,7 @@ export function ProjectListClient({
                 Connected Repositories
               </h1>
               <span className="px-2.5 py-0.5 rounded-full bg-[#1c2b3c] font-mono text-[11px] text-[#c0c1ff] border border-[#273647]">
-                {projects.length} Enrolled
+                {totalProjects} {totalProjects === 1 ? 'Repository' : 'Repositories'} Enrolled
               </span>
             </div>
             <p className="font-sans text-[13px] text-[#c7c4d7]">
@@ -307,67 +385,89 @@ export function ProjectListClient({
               className="bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[13px] font-semibold flex items-center gap-2 shadow-[0_0_12px_rgba(128,131,255,0.35)]"
             >
               <Plus className="w-4 h-4" />
-              <span>Import GitHub Repository</span>
+              <span>Import Repository</span>
             </Button>
           </div>
         </div>
 
-        {/* Quick Stats Telemetry Strip */}
+        {/* Live Fleet Telemetry Strip */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {/* Fleet Coverage */}
           <div className="p-4 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c] flex flex-col gap-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
               Fleet Coverage
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="font-sans text-[22px] font-bold text-[#d4e4fa]">18</span>
-              <span className="font-mono text-[11px] text-[#908fa0]">/ 24 Repos</span>
+              <span className="font-sans text-[22px] font-bold text-[#d4e4fa]">
+                {totalProjects}
+              </span>
+              <span className="font-mono text-[11px] text-[#908fa0]">
+                {totalProjects === 1 ? 'Repo' : 'Repos'}
+              </span>
             </div>
             <span className="font-mono text-[11px] text-[#4edea3] flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]"></span> 75% Enrolled
+              <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
+              {totalProjects > 0 ? 'Active in Registry' : 'No Repositories'}
             </span>
           </div>
 
+          {/* Fleet Security Posture */}
           <div className="p-4 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c] flex flex-col gap-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
               Fleet Security Posture
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="font-sans text-[22px] font-bold text-[#4edea3]">84%</span>
+              <span className={`font-sans text-[22px] font-bold ${fleetPosturePercent >= 80 ? 'text-[#4edea3]' : fleetPosturePercent >= 50 ? 'text-[#c0c1ff]' : 'text-[#ffb4ab]'}`}>
+                {fleetPosturePercent}%
+              </span>
               <span className="font-mono text-[11px] text-[#908fa0]">Tier A/B</span>
             </div>
             <span className="font-mono text-[11px] text-[#908fa0] flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]"></span> 15 Passing Policies
+              <span className={`w-1.5 h-1.5 rounded-full ${zeroCriticalCount === totalProjects && totalProjects > 0 ? 'bg-[#4edea3]' : 'bg-[#ffb4ab]'}`} />
+              {zeroCriticalCount} / {totalProjects} Zero-Critical Gated
             </span>
           </div>
 
+          {/* Active CI/CD Gates */}
           <div className="p-4 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c] flex flex-col gap-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
-              Active CI/CD Gates
+              Active Scanner Gates
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="font-sans text-[22px] font-bold text-[#c0c1ff]">54</span>
-              <span className="font-mono text-[11px] text-[#908fa0]">/ 72 Engines</span>
+              <span className="font-sans text-[22px] font-bold text-[#c0c1ff]">
+                {activeGatesCount}
+              </span>
+              <span className="font-mono text-[11px] text-[#908fa0]">
+                / {totalPossibleGates > 0 ? totalPossibleGates : 5} Slots
+              </span>
             </div>
             <span className="font-mono text-[11px] text-[#908fa0] flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#c0c1ff]"></span> 6 Global Scanners
+              <span className="w-1.5 h-1.5 rounded-full bg-[#c0c1ff]" />
+              {SUPPORTED_SCANNER_TOOLS.length} Scanner Engines Available
             </span>
           </div>
 
+          {/* Avg Scan Duration */}
           <div className="p-4 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c] flex flex-col gap-1">
             <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
-              Avg PR Scan Latency
+              Avg Scan Latency
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="font-sans text-[22px] font-bold text-[#d4e4fa]">4.8s</span>
-              <span className="font-mono text-[11px] text-[#4edea3]">(-1.2s vs baseline)</span>
+              <span className="font-sans text-[22px] font-bold text-[#d4e4fa]">
+                {avgLatencyMs !== null ? `${(avgLatencyMs / 1000).toFixed(1)}s` : 'N/A'}
+              </span>
+              <span className="font-mono text-[11px] text-[#908fa0]">
+                {completedScanJobs.length > 0 ? `(${completedScanJobs.length} scans)` : 'No runs'}
+              </span>
             </div>
             <span className="font-mono text-[11px] text-[#908fa0] flex items-center gap-1">
-              <Zap className="w-3.5 h-3.5 text-[#4edea3]" /> Async Distributed Runner
+              <Zap className="w-3.5 h-3.5 text-[#4edea3]" />
+              Standalone Static Binary Execution
             </span>
           </div>
         </div>
 
-        {/* Filter & Query Control Toolbar */}
+        {/* Filter & Search Toolbar */}
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-2 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c]">
           <div className="flex items-center gap-2 flex-1">
             <div className="relative flex items-center flex-1">
@@ -376,7 +476,7 @@ export function ProjectListClient({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter repositories by name, language, or team..."
+                placeholder="Filter repositories by name, repo URL, or description..."
                 className="w-full h-8 pl-9 pr-12 rounded bg-[#122131] text-[#d4e4fa] font-sans text-[12px] placeholder:text-[#908fa0] focus:outline-none focus:bg-[#1c2b3c] transition-colors border border-[#1c2b3c]"
               />
               <span className="absolute right-2.5 px-1.5 py-0.5 rounded bg-[#273647] text-[#908fa0] font-mono text-[10px] select-none">
@@ -388,9 +488,10 @@ export function ProjectListClient({
           <div className="flex items-center gap-2 shrink-0">
             {/* Grade Filter Pills */}
             <div className="flex items-center bg-[#010f1f] border border-[#1c2b3c] p-0.5 rounded">
-              {['ALL', 'A', 'B', 'D'].map((grade) => (
+              {(['ALL', 'A', 'B', 'C', 'D'] as const).map((grade) => (
                 <button
                   key={grade}
+                  type="button"
                   onClick={() => setGradeFilter(grade)}
                   className={`px-2.5 py-1 rounded font-mono text-[11px] transition-colors ${
                     gradeFilter === grade
@@ -402,15 +503,6 @@ export function ProjectListClient({
                 </button>
               ))}
             </div>
-
-            {/* Quick Link to Demo Settings */}
-            <Link
-              href="/projects/demo"
-              className="h-8 px-3 rounded bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] text-[#c0c1ff] font-mono text-[11px] flex items-center gap-1.5 transition-colors"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#4edea3]" />
-              <span>Demo Gating Policy</span>
-            </Link>
           </div>
         </div>
       </div>
@@ -437,186 +529,235 @@ export function ProjectListClient({
                       <FolderGit2 className="w-10 h-10 text-[#8083ff]" />
                       <div className="flex flex-col">
                         <span className="font-sans text-[15px] font-bold text-[#d4e4fa]">
-                          No Repositories Enrolled Yet
+                          {searchQuery || gradeFilter !== 'ALL'
+                            ? 'No Repositories Match Filter'
+                            : 'No Repositories Enrolled Yet'}
                         </span>
                         <span className="font-mono text-[12px] text-[#908fa0] max-w-md mt-1">
-                          Connect your GitHub account or add a repository URL to begin continuous DevSecOps scanning and vulnerability triage.
+                          {searchQuery || gradeFilter !== 'ALL'
+                            ? 'Try clearing your search query or tier filter.'
+                            : 'Connect your GitHub account or enter a repository clone URL to start continuous security scanning.'}
                         </span>
                       </div>
-                      <Button
-                        type="button"
-                        variant="primary"
-                        onClick={() => setIsModalOpen(true)}
-                        className="mt-2 bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-bold px-4 py-2 flex items-center gap-2"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>Connect Repository</span>
-                      </Button>
+                      {!searchQuery && gradeFilter === 'ALL' && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={() => setIsModalOpen(true)}
+                          className="mt-2 bg-[#8083ff] hover:bg-[#494bd6] text-[#0d0096] hover:text-white font-sans text-[12px] font-bold px-4 py-2 flex items-center gap-2"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Enroll Repository</span>
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
               ) : (
                 filteredProjects.map((proj) => {
-                const openCriticals =
-                  proj.findings?.filter(
-                    (f) => f.severity === 'CRITICAL' && f.status === 'OPEN'
-                  ).length || 0;
-                const openHighs =
-                  proj.findings?.filter(
-                    (f) => f.severity === 'HIGH' && f.status === 'OPEN'
-                  ).length || 0;
-                const isClean = openCriticals === 0 && openHighs === 0;
+                  const settingsUrl = `/projects/${proj.id}`;
 
-                // Target settings URL: if demo repository, use /projects/demo; otherwise /projects/${proj.id}
-                const settingsUrl = proj.id.startsWith('demo') ? '/projects/demo' : `/projects/${proj.id}`;
-
-                return (
-                  <tr
-                    key={proj.id}
-                    className="hover:bg-[#122131] transition-colors h-14 group"
-                  >
-                    {/* Repository Details */}
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#908fa0]">
-                          <Folder className="w-4 h-4 text-[#c0c1ff]" />
-                        </div>
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-1.5">
-                            <Link
-                              href={settingsUrl}
-                              className="font-sans text-[14px] font-semibold text-[#d4e4fa] hover:text-[#c0c1ff] transition-colors"
-                            >
-                              {proj.name}
-                            </Link>
-                            <span className="px-1.5 py-0.5 rounded bg-[#1c2b3c] font-mono text-[10px] text-[#908fa0]">
-                              {proj.defaultBranch}
-                            </span>
+                  return (
+                    <tr
+                      key={proj.id}
+                      className="hover:bg-[#122131] transition-colors h-14 group"
+                    >
+                      {/* Repository Details */}
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#908fa0] shrink-0">
+                            <Folder className="w-4 h-4 text-[#c0c1ff]" />
                           </div>
-                          <div className="flex items-center gap-2 font-mono text-[11px] text-[#908fa0]">
-                            <span className="flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#8083ff]" />
-                              {proj.language || 'Multi-stack'}
-                            </span>
-                            <span>•</span>
-                            <span>{proj.policyProfile || 'Strict DevSecOps'}</span>
+                          <div className="flex flex-col min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <Link
+                                href={settingsUrl}
+                                className="font-sans text-[14px] font-semibold text-[#d4e4fa] hover:text-[#c0c1ff] transition-colors truncate"
+                              >
+                                {proj.name}
+                              </Link>
+                              <span className="px-1.5 py-0.5 rounded bg-[#1c2b3c] font-mono text-[10px] text-[#908fa0] shrink-0">
+                                {proj.defaultBranch}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 font-mono text-[11px] text-[#908fa0] truncate">
+                              <span className="truncate">{proj.repoUrl}</span>
+                              <span>•</span>
+                              <span className="shrink-0">
+                                Enrolled {formatTimeAgo(proj.createdAt)}
+                              </span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* Active Scanners */}
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-1">
-                        {['GL', 'TR', 'OG', 'CK', 'GR'].map((scannerCode, idx) => {
-                          const isActive =
-                            proj.integrations && proj.integrations[idx]
-                              ? proj.integrations[idx].enabled
-                              : idx < 3;
-                          return (
-                            <span
-                              key={scannerCode}
-                              className={`px-1.5 py-0.5 rounded font-mono text-[10px] flex items-center gap-1 border ${
-                                isActive
-                                  ? 'bg-[#00885d]/20 text-[#4edea3] border-[#4edea3]/30'
-                                  : 'bg-[#1c2b3c] text-[#908fa0] border-[#273647]'
-                              }`}
-                            >
+                      {/* Active Scanners */}
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-1">
+                          {SUPPORTED_SCANNER_TOOLS.map((tool) => {
+                            const integration = proj.integrations?.find(
+                              (i) => i.toolId === tool.id
+                            );
+                            const isActive = Boolean(integration?.enabled);
+
+                            return (
+                              <span
+                                key={tool.id}
+                                title={`${tool.name}: ${isActive ? 'Enabled' : 'Disabled'}`}
+                                className={`px-1.5 py-0.5 rounded font-mono text-[10px] flex items-center gap-1 border transition-colors ${
+                                  isActive
+                                    ? 'bg-[#00885d]/20 text-[#4edea3] border-[#4edea3]/30'
+                                    : 'bg-[#1c2b3c] text-[#908fa0]/60 border-[#273647]'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isActive ? 'bg-[#4edea3]' : 'bg-[#908fa0]/40'
+                                  }`}
+                                />
+                                {tool.code}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </td>
+
+                      {/* Grade */}
+                      <td className="px-4 py-2 text-center">
+                        <span
+                          className={`inline-flex items-center justify-center w-7 h-7 rounded font-mono text-[12px] font-bold ${
+                            proj.grade === 'A'
+                              ? 'bg-[#00885d]/25 text-[#4edea3] border border-[#4edea3]/40'
+                              : proj.grade === 'B'
+                              ? 'bg-[#8083ff]/25 text-[#c0c1ff] border border-[#8083ff]/40'
+                              : proj.grade === 'C'
+                              ? 'bg-[#ffa726]/20 text-[#ffa726] border border-[#ffa726]/40'
+                              : 'bg-[#93000a]/40 text-[#ffb4ab] border border-[#ffb4ab]/40'
+                          }`}
+                        >
+                          {proj.grade}
+                        </span>
+                      </td>
+
+                      {/* Open Vulnerabilities */}
+                      <td className="px-4 py-2">
+                        {proj.totalOpenFindings === 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[#00885d]/20 text-[#4edea3] font-mono text-[11px] flex items-center gap-1 w-max border border-[#4edea3]/30">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
+                            0 Findings — Clean
+                          </span>
+                        ) : (
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {proj.openCriticals > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#93000a]/40 text-[#ffb4ab] font-mono text-[10px] flex items-center gap-1 border border-[#ffb4ab]/30">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />
+                                  {proj.openCriticals} Crit
+                                </span>
+                              )}
+                              {proj.openHighs > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#ffa726]/20 text-[#ffa726] font-mono text-[10px] border border-[#ffa726]/30">
+                                  {proj.openHighs} High
+                                </span>
+                              )}
+                              {proj.openMediums > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#8083ff]/20 text-[#c0c1ff] font-mono text-[10px] border border-[#8083ff]/30">
+                                  {proj.openMediums} Med
+                                </span>
+                              )}
+                              {proj.openLows > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#1c2b3c] text-[#c7c4d7] font-mono text-[10px] border border-[#273647]">
+                                  {proj.openLows} Info
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono text-[10px] text-[#908fa0]">
+                              Total: {proj.totalOpenFindings} {proj.totalOpenFindings === 1 ? 'finding' : 'findings'}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Last Scanned */}
+                      <td className="px-4 py-2 font-mono text-[11px] text-[#908fa0]">
+                        {proj.latestScan ? (
+                          <div className="flex flex-col">
+                            <div className="flex items-center gap-1.5">
                               <span
                                 className={`w-1.5 h-1.5 rounded-full ${
-                                  isActive ? 'bg-[#4edea3]' : 'bg-[#908fa0]'
+                                  proj.latestScan.status === 'completed'
+                                    ? 'bg-[#4edea3]'
+                                    : proj.latestScan.status === 'running'
+                                    ? 'bg-[#8083ff] animate-pulse'
+                                    : proj.latestScan.status === 'failed'
+                                    ? 'bg-[#ffb4ab]'
+                                    : 'bg-[#ffa726]'
                                 }`}
                               />
-                              {scannerCode}
+                              <span className="text-[#d4e4fa] font-medium">
+                                {formatTimeAgo(
+                                  proj.latestScan.completedAt || proj.latestScan.createdAt
+                                )}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-[#908fa0] capitalize">
+                              {proj.latestScan.toolId} • {proj.latestScan.status}
+                              {proj.latestScan.durationMs
+                                ? ` (${(proj.latestScan.durationMs / 1000).toFixed(1)}s)`
+                                : ''}
                             </span>
-                          );
-                        })}
-                      </div>
-                    </td>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col">
+                            <span className="text-[#908fa0]">Never Scanned</span>
+                            <span className="text-[10px] text-[#908fa0]/60">
+                              Pending initial scan
+                            </span>
+                          </div>
+                        )}
+                      </td>
 
-                    {/* Grade */}
-                    <td className="px-4 py-2 text-center">
-                      <span
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded font-mono text-[12px] font-bold ${
-                          proj.grade === 'A'
-                            ? 'bg-[#00885d]/25 text-[#4edea3] border border-[#4edea3]/40'
-                            : proj.grade === 'B'
-                            ? 'bg-[#8083ff]/25 text-[#c0c1ff] border border-[#8083ff]/40'
-                            : 'bg-[#93000a]/40 text-[#ffb4ab] border border-[#ffb4ab]/40'
-                        }`}
-                      >
-                        {proj.grade || 'A'}
-                      </span>
-                    </td>
+                      {/* Actions */}
+                      <td className="px-4 py-2 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* Play Scan */}
+                          <button
+                            type="button"
+                            onClick={() => handleTriggerScan(proj.id)}
+                            disabled={scanningId === proj.id}
+                            className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-[#4edea3] transition-colors disabled:opacity-40"
+                            title="Trigger Instant Pipeline Scan"
+                          >
+                            {scanningId === proj.id ? (
+                              <RefreshCw className="w-4 h-4 animate-spin text-[#8083ff]" />
+                            ) : (
+                              <Play className="w-4 h-4 fill-current" />
+                            )}
+                          </button>
 
-                    {/* Open Vulnerabilities */}
-                    <td className="px-4 py-2">
-                      {isClean ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[#00885d]/20 text-[#4edea3] font-mono text-[11px] flex items-center gap-1 w-max border border-[#4edea3]/30">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]"></span>
-                          0 Blocker — Clean
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          {openCriticals > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#93000a]/40 text-[#ffb4ab] font-mono text-[11px] flex items-center gap-1 border border-[#ffb4ab]/30">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />
-                              {openCriticals} Crit
-                            </span>
-                          )}
-                          {openHighs > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#1c2b3c] text-[#c7c4d7] font-mono text-[11px] border border-[#273647]">
-                              {openHighs} High
-                            </span>
-                          )}
+                          {/* Scanner Gates Settings */}
+                          <Link
+                            href={settingsUrl}
+                            className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-[#c0c1ff] transition-colors"
+                            title="Configure Scanner Gates & Policy Settings"
+                          >
+                            <SlidersHorizontal className="w-4 h-4" />
+                          </Link>
+
+                          {/* Repository Settings Gear */}
+                          <Link
+                            href={settingsUrl}
+                            className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-[#d4e4fa] transition-colors"
+                            title="Repository Settings"
+                          >
+                            <Settings className="w-4 h-4" />
+                          </Link>
                         </div>
-                      )}
-                    </td>
-
-                    {/* Last Scanned */}
-                    <td className="px-4 py-2 font-mono text-[11px] text-[#908fa0]">
-                      <div className="flex flex-col">
-                        <span className="text-[#d4e4fa]">12m ago</span>
-                        <span className="text-[#908fa0]">PR #104 by @devsec</span>
-                      </div>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-4 py-2 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {/* Play Scan */}
-                        <button
-                          type="button"
-                          onClick={() => handleTriggerScan(proj.id)}
-                          disabled={scanningId === proj.id}
-                          className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-[#4edea3] transition-colors"
-                          title="Trigger Instant Pipeline Scan"
-                        >
-                          <Play className="w-4 h-4 fill-current" />
-                        </button>
-
-                        {/* Scanner Gates Settings (Links directly to project/demo or project/id) */}
-                        <Link
-                          href={settingsUrl}
-                          className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-[#c0c1ff] transition-colors"
-                          title="Configure Scanner Gates & Policy Settings"
-                        >
-                          <SlidersHorizontal className="w-4 h-4" />
-                        </Link>
-
-                        {/* Repository Settings Gear */}
-                        <Link
-                          href={settingsUrl}
-                          className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-[#d4e4fa] transition-colors"
-                          title="Repository Settings"
-                        >
-                          <Settings className="w-4 h-4" />
-                        </Link>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              }))}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

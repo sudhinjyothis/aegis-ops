@@ -126,6 +126,31 @@ async function runManualMigration() {
       CREATE INDEX IF NOT EXISTS users_email_idx ON users (email);
     `);
 
+    // 7. Software Bill of Materials (SBOM) Components
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS sbom_components (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        scan_job_id UUID REFERENCES scan_jobs(id) ON DELETE SET NULL,
+        name VARCHAR(255) NOT NULL,
+        version VARCHAR(100) NOT NULL,
+        ecosystem VARCHAR(50) NOT NULL,
+        purl TEXT NOT NULL,
+        type VARCHAR(50) NOT NULL DEFAULT 'Library',
+        dependency_path TEXT,
+        is_direct BOOLEAN NOT NULL DEFAULT FALSE,
+        license VARCHAR(255) NOT NULL DEFAULT 'Unknown',
+        license_risk VARCHAR(30) NOT NULL DEFAULT 'unknown',
+        raw_component JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS sbom_comp_proj_purl_idx ON sbom_components (project_id, purl);
+      CREATE INDEX IF NOT EXISTS sbom_comp_project_idx ON sbom_components (project_id);
+      CREATE INDEX IF NOT EXISTS sbom_comp_ecosystem_idx ON sbom_components (ecosystem);
+      CREATE INDEX IF NOT EXISTS sbom_comp_name_idx ON sbom_components (name);
+    `);
+
     // Seed default super admin if database has no users
     const userCountRes = await client.query('SELECT COUNT(*) FROM users');
     if (parseInt(userCountRes.rows[0].count, 10) === 0) {

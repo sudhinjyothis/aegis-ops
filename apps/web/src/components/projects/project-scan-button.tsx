@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Play } from 'lucide-react';
+import { Play, RefreshCw } from 'lucide-react';
 
 export function ProjectScanButton({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -31,12 +31,18 @@ export function ProjectScanButton({ projectId }: { projectId: string }) {
 
   return (
     <button
+      type="button"
       onClick={handleScan}
       disabled={loading}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-medium transition shadow-sm"
+      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#8083ff] hover:bg-[#494bd6] disabled:opacity-50 text-[#0d0096] hover:text-white rounded-lg text-xs font-sans font-semibold transition-all shadow-[0_0_12px_rgba(128,131,255,0.35)] cursor-pointer"
+      title="Queue instant scanner pipeline execution"
     >
-      <Play className="w-3.5 h-3.5" />
-      {loading ? 'Queuing Scan...' : 'Trigger Scan Now'}
+      {loading ? (
+        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+      ) : (
+        <Play className="w-3.5 h-3.5 fill-current" />
+      )}
+      <span>{loading ? 'Queuing Scan...' : 'Trigger Scan Now'}</span>
     </button>
   );
 }

@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Zap,
   ArrowRight,
+  ArrowLeft,
   GitBranch,
   Save,
   RotateCcw,
@@ -30,6 +31,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ProjectScanButton } from './project-scan-button';
 
 export interface ProjectSettingsProps {
   project: {
@@ -49,6 +51,15 @@ export interface ProjectSettingsProps {
 
 export function ProjectSettingsClient({ project, initialIntegrations = [] }: ProjectSettingsProps) {
   // Map incoming initial integrations
+  const trivyIntegration = useMemo(
+    () => initialIntegrations.find((item) => item.toolId === 'trivy'),
+    [initialIntegrations]
+  );
+  const trivyConfig = useMemo(
+    () => ((trivyIntegration?.config || {}) as Record<string, any>),
+    [trivyIntegration]
+  );
+
   const initialMap = useMemo(() => {
     const map: Record<string, boolean> = {
       gitleaks: true,
@@ -74,9 +85,9 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
     },
     trivy: {
       enabled: initialMap.trivy ?? true,
-      autoEnrichEpss: true,
-      generateSbom: true,
-      threshold: 'high_critical',
+      autoEnrichEpss: trivyConfig.autoEnrichEpss !== undefined ? Boolean(trivyConfig.autoEnrichEpss) : true,
+      generateSbom: trivyConfig.generateSbom !== undefined ? Boolean(trivyConfig.generateSbom) : false,
+      threshold: trivyConfig.threshold || 'high_critical',
     },
     opengrep: {
       enabled: initialMap.opengrep ?? false,
@@ -197,9 +208,9 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       },
       trivy: {
         enabled: initialMap.trivy ?? true,
-        autoEnrichEpss: true,
-        generateSbom: true,
-        threshold: 'high_critical',
+        autoEnrichEpss: trivyConfig.autoEnrichEpss !== undefined ? Boolean(trivyConfig.autoEnrichEpss) : true,
+        generateSbom: trivyConfig.generateSbom !== undefined ? Boolean(trivyConfig.generateSbom) : false,
+        threshold: trivyConfig.threshold || 'high_critical',
       },
       opengrep: {
         enabled: initialMap.opengrep ?? false,
@@ -267,6 +278,21 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
           <span>{toastMessage}</span>
         </div>
       )}
+
+      {/* Top Navigation & Action Bar */}
+      <div className="flex items-center justify-between gap-4 mb-4 pb-3 border-b border-[#1c2b3c] flex-wrap">
+        <Link
+          href="/projects"
+          className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] hover:border-[#273647] text-[#c7c4d7] hover:text-[#d4e4fa] rounded-lg text-xs font-mono transition-colors shadow-sm"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 text-[#8083ff]" />
+          <span>Back to Repositories</span>
+        </Link>
+
+        <div className="flex items-center gap-3">
+          <ProjectScanButton projectId={project.id} />
+        </div>
+      </div>
 
       {/* Sub-Header & Metadata Telemetry Bar */}
       <div className="flex flex-col gap-2 mb-6">
@@ -555,7 +581,7 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
                     }}
                     className="w-3.5 h-3.5 rounded bg-[#010f1f] border border-[#1c2b3c] accent-[#8083ff]"
                   />
-                  <span>Generate CycloneDX 1.5 SBOM on merge to main</span>
+                  <span>Generate CycloneDX 1.5 SBOM</span>
                 </label>
               </div>
 

@@ -68,6 +68,44 @@ export async function upsertScanFindings(
   return results;
 }
 
+/**
+ * Upsert normalized CycloneDX SBOM components for a project.
+ * Uses (project_id, purl) composite key for deduplication.
+ */
+export async function upsertSbomComponents(
+  projectId: string,
+  scanJobId: string,
+  components: Omit<schema.NewSbomComponentRecord, 'id' | 'projectId' | 'scanJobId' | 'createdAt' | 'updatedAt'>[]
+) {
+  if (components.length === 0) return [];
+  const results = [];
+  for (const item of components) {
+    const inserted = await db
+      .insert(schema.sbomComponents)
+      .values({
+        ...item,
+        projectId,
+        scanJobId,
+      })
+      .onConflictDoUpdate({
+        target: [schema.sbomComponents.projectId, schema.sbomComponents.purl],
+        set: {
+          scanJobId,
+          version: item.version,
+          license: item.license,
+          licenseRisk: item.licenseRisk,
+          isDirect: item.isDirect,
+          dependencyPath: item.dependencyPath,
+          rawComponent: item.rawComponent,
+          updatedAt: sql`NOW()`,
+        },
+      })
+      .returning();
+    results.push(inserted[0]);
+  }
+  return results;
+}
+
 export async function getSystemSetting(key: string): Promise<string | null> {
   try {
     const row = await db.query.systemSettings.findFirst({

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Terminal,
@@ -32,10 +32,30 @@ import {
   Database,
   ArrowRight,
   ChevronDown,
+  X,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { RunnerTelemetry } from '@/components/layout/sidebar';
+
+interface EngineUpdateInfo {
+  key: string;
+  name: string;
+  installedVersion: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  updateStatus: 'idle' | 'checking' | 'downloading' | 'installing' | 'complete' | 'failed';
+  updateError?: string;
+  downloadUrl?: string;
+}
+
+interface EngineUpdatesResponse {
+  engines: EngineUpdateInfo[];
+  runnerOnline: boolean;
+  checkedAt: string;
+  cacheAgeSeconds: number;
+  rateLimited?: boolean;
+}
 
 export function PlatformSettingsClient() {
   const [activeTab, setActiveTab] = useState<'engines' | 'scm' | 'network' | 'notifications' | 'storage'>('engines');
@@ -128,6 +148,205 @@ export function PlatformSettingsClient() {
   useEffect(() => {
     fetchRunnerTelemetry();
   }, []);
+
+  // Engine update state
+  const [engineUpdates, setEngineUpdates] = useState<EngineUpdatesResponse | null>(null);
+  const [updatesLoading, setUpdatesLoading] = useState(false);
+  const [updatingEngine, setUpdatingEngine] = useState<string | null>(null);
+
+  // Dedicated Update Modal Pipeline State
+  interface UpdateModalState {
+    isOpen: boolean;
+    engine: EngineUpdateInfo | null;
+    phase: 'idle' | 'queued' | 'downloading' | 'installing' | 'complete' | 'failed';
+    progress: number;
+    logs: string[];
+    errorMessage?: string;
+  }
+
+  const [updateModal, setUpdateModal] = useState<UpdateModalState>({
+    isOpen: false,
+    engine: null,
+    phase: 'idle',
+    progress: 0,
+    logs: [],
+  });
+
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  const stopUpdatePolling = () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopUpdatePolling();
+  }, []);
+
+  const appendLog = (msg: string) => {
+    const time = new Date().toLocaleTimeString();
+    setUpdateModal((prev) => ({
+      ...prev,
+      logs: [...prev.logs, `[${time}] ${msg}`],
+    }));
+  };
+
+  const fetchEngineUpdates = async () => {
+    setUpdatesLoading(true);
+    try {
+      const res = await fetch('/api/system/runner/updates', { cache: 'no-store' });
+      if (res.ok) {
+        const data: EngineUpdatesResponse = await res.json();
+        setEngineUpdates(data);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setUpdatesLoading(false);
+    }
+  };
+
+  const handleUpdateEngine = async (engine: EngineUpdateInfo) => {
+    if (!engine.downloadUrl || !engine.latestVersion) return;
+    setUpdatingEngine(engine.key);
+
+    const initialTime = new Date().toLocaleTimeString();
+    setUpdateModal({
+      isOpen: true,
+      engine,
+      phase: 'queued',
+      progress: 15,
+      logs: [
+        `[${initialTime}] Initialized update pipeline for ${engine.name}`,
+        `[${initialTime}] Target version: ${engine.latestVersion} (Current: ${engine.installedVersion || 'unknown'})`,
+        `[${initialTime}] Dispatching background task to worker queue...`,
+      ],
+    });
+
+    try {
+      const res = await fetch('/api/system/runner/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          engineId: engine.key,
+          targetVersion: engine.latestVersion,
+          downloadUrl: engine.downloadUrl,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        setUpdateModal((prev) => ({
+          ...prev,
+          phase: 'failed',
+          errorMessage: err.error || 'Failed to dispatch update job',
+          logs: [...prev.logs, `[${new Date().toLocaleTimeString()}] ✗ Error: ${err.error}`],
+        }));
+        setUpdatingEngine(null);
+        return;
+      }
+
+      appendLog('Task accepted by queue scheduler. Awaiting runner worker node...');
+
+      // Start robust polling
+      stopUpdatePolling();
+      let lastStatus = 'checking';
+
+      pollIntervalRef.current = setInterval(async () => {
+        try {
+          const checkRes = await fetch('/api/system/runner/updates', { cache: 'no-store' });
+          if (!checkRes.ok) return;
+
+          const checkData: EngineUpdatesResponse = await checkRes.json();
+          setEngineUpdates(checkData);
+
+          const currentEngine = checkData.engines?.find((e) => e.key === engine.key);
+          if (!currentEngine) return;
+
+          const st = currentEngine.updateStatus;
+
+          if (st === 'downloading' && lastStatus !== 'downloading') {
+            lastStatus = 'downloading';
+            setUpdateModal((prev) => ({
+              ...prev,
+              phase: 'downloading',
+              progress: 45,
+              logs: [
+                ...prev.logs,
+                `[${new Date().toLocaleTimeString()}] Runner downloading official package archive from release CDN...`,
+              ],
+            }));
+          } else if (st === 'installing' && lastStatus !== 'installing') {
+            lastStatus = 'installing';
+            setUpdateModal((prev) => ({
+              ...prev,
+              phase: 'installing',
+              progress: 75,
+              logs: [
+                ...prev.logs,
+                `[${new Date().toLocaleTimeString()}] Validating package signature & executing isolated sandbox test...`,
+                `[${new Date().toLocaleTimeString()}] Hot-swapping executable with backup preservation...`,
+              ],
+            }));
+          } else if (st === 'complete') {
+            stopUpdatePolling();
+            setUpdatingEngine(null);
+            setUpdateModal((prev) => ({
+              ...prev,
+              phase: 'complete',
+              progress: 100,
+              logs: [
+                ...prev.logs,
+                `[${new Date().toLocaleTimeString()}] ✓ Post-swap binary verification succeeded!`,
+                `[${new Date().toLocaleTimeString()}] Engine is now live and healthy on ${engine.latestVersion}.`,
+              ],
+            }));
+            // Immediately refresh all telemetry data
+            await fetchRunnerTelemetry();
+            await fetchEngineUpdates();
+          } else if (st === 'failed') {
+            stopUpdatePolling();
+            setUpdatingEngine(null);
+            setUpdateModal((prev) => ({
+              ...prev,
+              phase: 'failed',
+              errorMessage: currentEngine.updateError || 'Update execution failed on runner node',
+              logs: [
+                ...prev.logs,
+                `[${new Date().toLocaleTimeString()}] ✗ Update failed: ${currentEngine.updateError || 'Worker failed verification'}`,
+              ],
+            }));
+          }
+        } catch {
+          // ignore transient poll network glitch
+        }
+      }, 1000);
+
+    } catch (err: any) {
+      setUpdateModal((prev) => ({
+        ...prev,
+        phase: 'failed',
+        errorMessage: err.message,
+        logs: [...prev.logs, `[${new Date().toLocaleTimeString()}] ✗ Network exception: ${err.message}`],
+      }));
+      setUpdatingEngine(null);
+    }
+  };
+
+  const handleCloseUpdateModal = () => {
+    stopUpdatePolling();
+    setUpdateModal({
+      isOpen: false,
+      engine: null,
+      phase: 'idle',
+      progress: 0,
+      logs: [],
+    });
+    fetchRunnerTelemetry();
+    fetchEngineUpdates();
+  };
 
   // Interactive button states
   const [isReindexing, setIsReindexing] = useState(false);
@@ -265,18 +484,31 @@ export function PlatformSettingsClient() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleReindex}
-              disabled={isReindexing}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px] transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#8083ff] ${isReindexing ? 'animate-spin' : ''}`} />
-              <span>Check Engine Versions &amp; Re-index</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={fetchEngineUpdates}
+                disabled={updatesLoading}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8083ff] hover:bg-[#6c6fe6] text-[#0d0096] font-mono text-[11px] font-bold transition-all shadow-sm disabled:opacity-50"
+              >
+                <Download className={`w-3.5 h-3.5 ${updatesLoading ? 'animate-bounce' : ''}`} />
+                <span>{updatesLoading ? 'Checking GitHub...' : 'Check for Updates'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReindex}
+                disabled={isReindexing}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px] transition-colors"
+                title="Re-check runner heartbeat & binary disk state"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[#8083ff] ${isReindexing ? 'animate-spin' : ''}`} />
+                <span>Refresh Status</span>
+              </button>
+            </div>
           </div>
 
-          {/* Engine Status Rows — driven by live runner telemetry */}
+          {/* Engine Status Rows — driven by live runner telemetry & update pipeline */}
           {(() => {
             const ENGINES: Array<{
               key: string;
@@ -285,14 +517,15 @@ export function PlatformSettingsClient() {
               icon: React.ComponentType<{ className?: string }>;
               binaryPath: string;
             }> = [
-              { key: 'gitleaks',  name: 'Gitleaks',  domain: 'Secret Detection',   icon: Key,            binaryPath: '/usr/local/bin/gitleaks' },
-              { key: 'trivy',     name: 'Trivy',     domain: 'SCA & Vulnerabilities', icon: Layers,       binaryPath: '/usr/local/bin/trivy' },
-              { key: 'opengrep',  name: 'Opengrep',  domain: 'SAST Static Analysis', icon: Code,         binaryPath: '/usr/local/bin/opengrep' },
-              { key: 'checkov',   name: 'Checkov',   domain: 'IaC Configuration',  icon: CloudLightning, binaryPath: '/usr/local/bin/checkov' },
-              { key: 'nuclei',    name: 'Nuclei',    domain: 'DAST Engine',         icon: Flame,          binaryPath: '/usr/local/bin/nuclei' },
+              { key: 'gitleaks',  name: 'Gitleaks',  domain: 'Secret Detection',      icon: Key,            binaryPath: '/usr/local/bin/gitleaks' },
+              { key: 'trivy',     name: 'Trivy',     domain: 'SCA & Vulnerabilities', icon: Layers,         binaryPath: '/usr/local/bin/trivy' },
+              { key: 'opengrep',  name: 'Opengrep',  domain: 'SAST Static Analysis',  icon: Code,           binaryPath: '/usr/local/bin/opengrep' },
+              { key: 'checkov',   name: 'Checkov',   domain: 'IaC Configuration',     icon: CloudLightning, binaryPath: '/usr/local/bin/checkov' },
+              { key: 'nuclei',    name: 'Nuclei',    domain: 'DAST Engine',           icon: Flame,          binaryPath: '/usr/local/bin/nuclei' },
             ];
 
             const scanners = runnerTelemetry?.scanners ?? {};
+            const scannerVersions = runnerTelemetry?.scannerVersions ?? {};
             const runnerOnline = runnerTelemetry?.isOnline ?? false;
 
             if (telemetryLoading) {
@@ -321,78 +554,155 @@ export function PlatformSettingsClient() {
                   const Icon = engine.icon;
                   const isAvailable = runnerOnline && (scanners[engine.key] === true);
                   const isRunnerOffline = !runnerOnline;
+                  const version = scannerVersions[engine.key];
+                  const updateInfo = engineUpdates?.engines?.find((u) => u.key === engine.key);
+                  const isUpdating = updateInfo && ['checking', 'downloading', 'installing'].includes(updateInfo.updateStatus);
 
                   return (
                     <div
                       key={engine.key}
-                      className="flex flex-col md:flex-row md:items-center justify-between p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3"
+                      className="relative overflow-hidden flex flex-col p-3.5 rounded-lg bg-[#122131] border border-[#1c2b3c] hover:bg-[#1c2b3c]/60 transition-colors gap-3"
                     >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-8 h-8 rounded-lg border flex items-center justify-center ${
-                            isAvailable
-                              ? 'bg-[#1c2b3c] border-[#273647] text-[#4edea3]'
-                              : 'bg-[#1c2b3c] border-[#273647] text-[#908fa0]'
-                          }`}
-                        >
-                          <Icon className={`w-4 h-4 ${isAvailable ? 'text-[#4edea3]' : 'text-[#908fa0]'}`} />
+                      {/* Active update progress bar indicator */}
+                      {isUpdating && (
+                        <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#8083ff]/30 overflow-hidden">
+                          <div className="h-full bg-[#8083ff] animate-pulse w-full" />
                         </div>
+                      )}
 
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">{engine.name}</span>
-                            <span className="font-sans text-[12px] text-[#908fa0]">• {engine.domain}</span>
-                          </div>
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
                           <div
-                            className={`flex items-center gap-1.5 mt-0.5 font-mono text-[11px] ${
-                              isAvailable ? 'text-[#4edea3]' : 'text-[#908fa0]'
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                              isAvailable
+                                ? 'bg-[#1c2b3c] border-[#273647] text-[#4edea3]'
+                                : 'bg-[#1c2b3c] border-[#273647] text-[#908fa0]'
                             }`}
                           >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isAvailable ? 'bg-[#4edea3]' : 'bg-[#908fa0]'
+                            <Icon className={`w-4 h-4 ${isAvailable ? 'text-[#4edea3]' : 'text-[#908fa0]'}`} />
+                          </div>
+
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-sans text-[14px] font-bold text-[#d4e4fa]">{engine.name}</span>
+                              <span className="font-sans text-[12px] text-[#908fa0]">• {engine.domain}</span>
+                              {version && (
+                                <span className="px-2 py-0.2 rounded bg-[#010f1f] text-[#c0c1ff] font-mono text-[10px] border border-[#1c2b3c]">
+                                  {version}
+                                </span>
+                              )}
+                            </div>
+
+                            <div
+                              className={`flex items-center gap-1.5 mt-0.5 font-mono text-[11px] ${
+                                isAvailable ? 'text-[#4edea3]' : 'text-[#908fa0]'
                               }`}
-                            />
-                            <span>
-                              {isRunnerOffline
-                                ? 'Runner offline — cannot verify'
-                                : isAvailable
-                                ? 'Binary verified — Ready'
-                                : 'Binary not found on runner'}
-                            </span>
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  isAvailable ? 'bg-[#4edea3]' : 'bg-[#908fa0]'
+                                }`}
+                              />
+                              <span>
+                                {isRunnerOffline
+                                  ? 'Runner offline — cannot verify'
+                                  : isAvailable
+                                  ? `Binary verified — Ready`
+                                  : 'Binary not found on runner'}
+                              </span>
+
+                              {/* Update status message */}
+                              {updateInfo?.updateStatus === 'complete' && (
+                                <span className="ml-2 text-[#4edea3] font-semibold">
+                                  ✓ Updated to latest!
+                                </span>
+                              )}
+                              {updateInfo?.updateStatus === 'failed' && (
+                                <span className="ml-2 text-[#ffb4ab]">
+                                  ✗ {updateInfo.updateError || 'Update failed'}
+                                </span>
+                              )}
+                              {isUpdating && (
+                                <span className="ml-2 text-[#8083ff] animate-pulse">
+                                  {updateInfo?.updateStatus === 'downloading'
+                                    ? 'Downloading binary...'
+                                    : updateInfo?.updateStatus === 'installing'
+                                    ? 'Installing & verifying...'
+                                    : 'Checking update...'}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-3">
-                        <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7]">
-                          Binary: <span className="text-[#d4e4fa]">{engine.binaryPath}</span>
+                        {/* Right side badges & update trigger button */}
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <div className="px-2.5 py-1 rounded bg-[#010f1f] border border-[#1c2b3c] font-mono text-[11px] text-[#c7c4d7]">
+                            Binary: <span className="text-[#d4e4fa]">{engine.binaryPath}</span>
+                          </div>
+
+                          {/* Version update delta badge */}
+                          {updateInfo?.updateAvailable && updateInfo.updateStatus !== 'complete' && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#fbbc04]/10 text-[#fbbc04] font-mono text-[11px] font-semibold border border-[#fbbc04]/30 flex items-center gap-1">
+                              <span>Update:</span>
+                              <span className="line-through opacity-70">{version || updateInfo.installedVersion || 'current'}</span>
+                              <span>→</span>
+                              <span className="font-bold">{updateInfo.latestVersion}</span>
+                            </span>
+                          )}
+
+                          {updateInfo && (!updateInfo.updateAvailable || updateInfo.updateStatus === 'complete') && updateInfo.latestVersion && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#00885d]/20 text-[#4edea3] font-mono text-[10px] border border-[#4edea3]/30 flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3 text-[#4edea3]" />
+                              <span>Latest ({updateInfo.latestVersion})</span>
+                            </span>
+                          )}
+
+                          {/* Update Action Button */}
+                          {updateInfo?.updateAvailable && updateInfo.updateStatus !== 'complete' && (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              disabled={updatingEngine === engine.key || isRunnerOffline}
+                              onClick={() => handleUpdateEngine(updateInfo)}
+                              className="h-7 px-3 bg-[#8083ff] hover:bg-[#6c6fe6] text-[#0d0096] font-mono text-[11px] font-bold rounded-md flex items-center gap-1 shadow-sm"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>Update</span>
+                            </Button>
+                          )}
+
+                          {/* Status Pill */}
+                          {isRunnerOffline ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#1c2b3c] text-[#908fa0] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#273647]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
+                              Runner Offline
+                            </span>
+                          ) : isUpdating ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#8083ff]/20 text-[#c0c1ff] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#8083ff]/40">
+                              <RefreshCw className="w-3 h-3 animate-spin text-[#8083ff]" />
+                              Updating...
+                            </span>
+                          ) : isAvailable ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#00885d]/30 text-[#4edea3] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#4edea3]/40">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
+                              Ready
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#3d1a1a]/50 text-[#ffb4ab] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#ffb4ab]/30">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab]" />
+                              Not Found
+                            </span>
+                          )}
                         </div>
-
-                        {isRunnerOffline ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#1c2b3c] text-[#908fa0] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#273647]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#908fa0]" />
-                            Runner Offline
-                          </span>
-                        ) : isAvailable ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#00885d]/30 text-[#4edea3] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#4edea3]/40">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />
-                            Ready
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#3d1a1a]/50 text-[#ffb4ab] font-mono text-[11px] font-semibold flex items-center gap-1 border border-[#ffb4ab]/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab]" />
-                            Not Found
-                          </span>
-                        )}
                       </div>
                     </div>
                   );
                 })}
 
                 {/* Runner summary bar */}
-                <div className="mt-1 flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#010f1f] border border-[#1c2b3c]">
-                  <div className="flex items-center gap-2 font-mono text-[11px] text-[#908fa0]">
+                <div className="mt-1 flex flex-wrap items-center justify-between px-3.5 py-2 rounded-lg bg-[#010f1f] border border-[#1c2b3c] gap-2">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#908fa0]">
                     <span>Runner:</span>
                     {runnerOnline ? (
                       <>
@@ -409,6 +719,12 @@ export function PlatformSettingsClient() {
                           <>
                             <span className="text-[#273647]">•</span>
                             <span>heartbeat {runnerTelemetry.heartbeatAgeSeconds}s ago</span>
+                          </>
+                        )}
+                        {engineUpdates?.checkedAt && (
+                          <>
+                            <span className="text-[#273647]">•</span>
+                            <span className="text-[#c0c1ff]">Updates checked: {new Date(engineUpdates.checkedAt).toLocaleTimeString()}</span>
                           </>
                         )}
                       </>
@@ -885,6 +1201,216 @@ export function PlatformSettingsClient() {
           </Button>
         </div>
       </footer>
+
+      {/* Streamlined Engine Update Pipeline Modal */}
+      {updateModal.isOpen && updateModal.engine && (
+        <div className="fixed inset-0 z-50 bg-[#010f1f]/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="relative w-full max-w-xl bg-[#0d1c2d] border border-[#1c2b3c] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-5 border-b border-[#1c2b3c] bg-[#010f1f]">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#8083ff]">
+                  <Download className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-sans text-[16px] font-bold text-[#d4e4fa] flex items-center gap-2">
+                    <span>Updating {updateModal.engine.name}</span>
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#1c2b3c] text-[#8083ff] font-semibold border border-[#8083ff]/30">
+                      {updateModal.engine.latestVersion}
+                    </span>
+                  </h3>
+                  <p className="font-sans text-[12px] text-[#908fa0] mt-0.5">
+                    Live binary pipeline: container sandbox test &amp; zero-downtime hot swap
+                  </p>
+                </div>
+              </div>
+
+              {/* Close Button (available when complete or failed) */}
+              {(updateModal.phase === 'complete' || updateModal.phase === 'failed') && (
+                <button
+                  type="button"
+                  onClick={handleCloseUpdateModal}
+                  className="p-1.5 rounded-lg text-[#908fa0] hover:text-[#d4e4fa] hover:bg-[#1c2b3c] transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 flex flex-col gap-5">
+              {/* Pipeline Step Sequence */}
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  {
+                    step: 1,
+                    title: 'Dispatch',
+                    isDone: ['downloading', 'installing', 'complete'].includes(updateModal.phase),
+                    isActive: updateModal.phase === 'queued',
+                  },
+                  {
+                    step: 2,
+                    title: 'Download',
+                    isDone: ['installing', 'complete'].includes(updateModal.phase),
+                    isActive: updateModal.phase === 'downloading',
+                  },
+                  {
+                    step: 3,
+                    title: 'Hot-Swap',
+                    isDone: updateModal.phase === 'complete',
+                    isActive: updateModal.phase === 'installing',
+                  },
+                  {
+                    step: 4,
+                    title: 'Verified',
+                    isDone: updateModal.phase === 'complete',
+                    isActive: false,
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.step}
+                    className={`flex flex-col items-center p-2 rounded-lg border text-center transition-all ${
+                      item.isDone
+                        ? 'bg-[#00885d]/10 border-[#00885d]/30 text-[#4edea3]'
+                        : item.isActive
+                        ? 'bg-[#8083ff]/10 border-[#8083ff]/40 text-[#c0c1ff]'
+                        : 'bg-[#010f1f] border-[#1c2b3c] text-[#908fa0]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-center w-6 h-6 rounded-full mb-1">
+                      {item.isDone ? (
+                        <CheckCircle2 className="w-4 h-4 text-[#4edea3]" />
+                      ) : item.isActive ? (
+                        <RefreshCw className="w-3.5 h-3.5 text-[#8083ff] animate-spin" />
+                      ) : (
+                        <span className="font-mono text-[11px] text-[#908fa0]">{item.step}</span>
+                      )}
+                    </div>
+                    <span className="font-sans text-[11px] font-semibold">{item.title}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Animated Progress Bar */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between font-mono text-[11px]">
+                  <span className="text-[#c7c4d7]">
+                    {updateModal.phase === 'queued' && 'Task queued in runner pool...'}
+                    {updateModal.phase === 'downloading' && 'Fetching release payload from repository...'}
+                    {updateModal.phase === 'installing' && 'Sandbox verification & atomic swap...'}
+                    {updateModal.phase === 'complete' && 'Update completed and verified!'}
+                    {updateModal.phase === 'failed' && 'Update interrupted'}
+                  </span>
+                  <span className="text-[#8083ff] font-bold">{updateModal.progress}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#010f1f] border border-[#1c2b3c] overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-500 rounded-full ${
+                      updateModal.phase === 'complete'
+                        ? 'bg-[#4edea3]'
+                        : updateModal.phase === 'failed'
+                        ? 'bg-[#ffb4ab]'
+                        : 'bg-[#8083ff]'
+                    }`}
+                    style={{ width: `${updateModal.progress}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Terminal Logs Window */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                  <span>Pipeline Execution Traces</span>
+                  <span>Runner Node</span>
+                </div>
+                <div className="bg-[#010f1f] border border-[#1c2b3c] rounded-xl p-3.5 font-mono text-[11px] h-36 overflow-y-auto flex flex-col gap-1 text-[#d4e4fa] select-text">
+                  {updateModal.logs.map((log, idx) => (
+                    <div
+                      key={idx}
+                      className={
+                        log.includes('✓')
+                          ? 'text-[#4edea3] font-semibold'
+                          : log.includes('✗')
+                          ? 'text-[#ffb4ab]'
+                          : log.includes('CDN') || log.includes('downloading')
+                          ? 'text-[#c0c1ff]'
+                          : 'text-[#908fa0]'
+                      }
+                    >
+                      {log}
+                    </div>
+                  ))}
+                  {['queued', 'downloading', 'installing'].includes(updateModal.phase) && (
+                    <div className="flex items-center gap-1.5 text-[#8083ff] text-[10px] pt-1 animate-pulse">
+                      <RefreshCw className="w-2.5 h-2.5 animate-spin" />
+                      <span>Daemon executing operational tasks...</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Status Alert Banner */}
+              {updateModal.phase === 'complete' && (
+                <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#00885d]/20 border border-[#00885d]/40 text-[#4edea3]">
+                  <CheckCircle2 className="w-5 h-5 shrink-0" />
+                  <div className="flex flex-col text-[12px]">
+                    <span className="font-bold">Upgrade Complete!</span>
+                    <span className="text-[#d4e4fa]/80">
+                      {updateModal.engine.name} has been upgraded to {updateModal.engine.latestVersion}. Ready for security scans.
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {updateModal.phase === 'failed' && (
+                <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#3d1a1a]/60 border border-[#ffb4ab]/40 text-[#ffb4ab]">
+                  <AlertTriangle className="w-5 h-5 shrink-0" />
+                  <div className="flex flex-col text-[12px]">
+                    <span className="font-bold">Update Failed</span>
+                    <span className="text-[#d4e4fa]/80">
+                      {updateModal.errorMessage || 'Worker encountered an unexpected error.'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between p-4 bg-[#010f1f] border-t border-[#1c2b3c]">
+              <span className="font-mono text-[10px] text-[#908fa0]">
+                {updateModal.phase === 'complete'
+                  ? 'All changes verified'
+                  : ['queued', 'downloading', 'installing'].includes(updateModal.phase)
+                  ? 'Please do not navigate away during updates'
+                  : 'Action required'}
+              </span>
+
+              <div className="flex items-center gap-2">
+                {updateModal.phase === 'failed' && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateEngine(updateModal.engine!)}
+                    className="px-4 py-1.5 rounded-lg bg-[#8083ff] hover:bg-[#6c6fe6] text-[#0d0096] font-mono text-[11px] font-bold transition-colors"
+                  >
+                    Retry Update
+                  </button>
+                )}
+
+                {(updateModal.phase === 'complete' || updateModal.phase === 'failed') && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={handleCloseUpdateModal}
+                    className="px-5 py-1.5 rounded-lg bg-[#8083ff] hover:bg-[#6c6fe6] text-[#0d0096] font-sans text-[12px] font-bold transition-all shadow-md"
+                  >
+                    Done
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

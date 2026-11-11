@@ -32,6 +32,7 @@ import {
   KeyRound,
   ShieldCheck,
   RefreshCw,
+  ChevronDown,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -57,11 +58,19 @@ export interface FindingItem {
   triagedBy?: string | null;
   triagedAt?: string | null;
   rawSarif?: Record<string, any> | null;
+  cveId?: string | null;
+  cvssScore?: string | null;
+  cvssVector?: string | null;
+  epssScore?: string | null;
+  epssPercentile?: string | null;
+  enrichedAt?: string | null;
   firstSeenAt: string | Date;
   lastSeenAt?: string | Date;
   project?: {
     id?: string;
     name: string;
+    repoUrl?: string;
+    defaultBranch?: string;
   };
 }
 
@@ -70,6 +79,123 @@ export interface ProjectItem {
   name: string;
   repoUrl?: string;
   defaultBranch?: string;
+}
+
+export function getFindingTelemetry(finding: FindingItem) {
+  const toolId = (finding.toolId || '').toLowerCase();
+  const rawSarif = (finding.rawSarif || {}) as Record<string, any>;
+  const props = rawSarif.properties || {};
+  const ruleProps = rawSarif.rule?.properties || {};
+
+  // Extract CVSS score: Prefer database enriched cvssScore, then SARIF metadata
+  const rawCvss =
+    finding.cvssScore ??
+    props['security-severity'] ??
+    ruleProps['security-severity'] ??
+    props.cvss ??
+    ruleProps.cvss ??
+    props['cvss-v3'] ??
+    ruleProps['cvss-v3'];
+
+  const numCvss = rawCvss !== undefined && rawCvss !== null ? Number(rawCvss) : null;
+  const numEpss = finding.epssScore ? Number(finding.epssScore) : null;
+  const epssPercent = numEpss !== null && !isNaN(numEpss) ? (numEpss * 100).toFixed(1) : null;
+
+  if (toolId === 'gitleaks') {
+    return {
+      badge: 'Secret Match',
+      sub: 'Credential Leak',
+      color: 'text-[#ffb4ab] bg-[#93000a]/30 border-[#ffb4ab]/30 font-bold',
+      cvss: null,
+      epss: null,
+    };
+  }
+
+  if (toolId === 'trivy') {
+    // If enriched with real EPSS from FIRST.org
+    if (epssPercent !== null) {
+      const isHighEpss = Number(epssPercent) >= 50;
+      return {
+        badge: `EPSS: ${epssPercent}%`,
+        sub: numCvss !== null && !isNaN(numCvss) ? `CVSS ${numCvss.toFixed(1)}` : 'SCA CVE',
+        color: isHighEpss
+          ? 'text-[#ffb4ab] bg-[#93000a]/40 border-[#ffb4ab]/30 font-bold'
+          : 'text-[#f97316] bg-[#431407]/60 border-[#f97316]/30 font-semibold',
+        cvss: numCvss !== null && !isNaN(numCvss) ? numCvss.toFixed(1) : null,
+        epss: epssPercent,
+      };
+    }
+
+    if (numCvss !== null && !isNaN(numCvss)) {
+      return {
+        badge: `CVSS ${numCvss.toFixed(1)}`,
+        sub: 'CVE Base Score',
+        color:
+          numCvss >= 9.0
+            ? 'text-[#ffb4ab] bg-[#93000a]/40 border-[#ffb4ab]/30 font-bold'
+            : numCvss >= 7.0
+            ? 'text-[#f97316] bg-[#431407] border-[#f97316]/30'
+            : 'text-[#c0c1ff] bg-[#1c2b3c] border-[#8083ff]/30',
+        cvss: numCvss.toFixed(1),
+        epss: null,
+      };
+    }
+    if (finding.ruleId.startsWith('CVE-') || finding.ruleId.startsWith('GHSA-')) {
+      return {
+        badge: finding.ruleId.startsWith('CVE-') ? finding.ruleId.slice(0, 14) : 'SCA CVE',
+        sub: 'CVE Match',
+        color: 'text-[#f97316] bg-[#431407]/60 border-[#f97316]/30',
+        cvss: null,
+        epss: null,
+      };
+    }
+    return {
+      badge: 'SCA Match',
+      sub: 'Package Vuln',
+      color: 'text-[#f97316] bg-[#431407] border-[#f97316]/30',
+      cvss: null,
+      epss: null,
+    };
+  }
+
+  if (toolId === 'opengrep') {
+    const cweMatch = finding.ruleId.match(/cwe-?\d+/i) || (finding.description || '').match(/CWE-\d+/i);
+    return {
+      badge: cweMatch ? cweMatch[0].toUpperCase() : 'CWE / SAST',
+      sub: 'AST Pattern',
+      color: 'text-[#4edea3] bg-[#00885d]/30 border-[#4edea3]/30',
+      cvss: null,
+      epss: null,
+    };
+  }
+
+  if (toolId === 'checkov') {
+    return {
+      badge: 'IaC Policy',
+      sub: 'Misconfig',
+      color: 'text-[#8083ff] bg-[#122131] border-[#8083ff]/30',
+      cvss: null,
+      epss: null,
+    };
+  }
+
+  if (toolId === 'nuclei') {
+    return {
+      badge: 'DAST Probe',
+      sub: 'Runtime Signal',
+      color: 'text-[#ffb4ab] bg-[#93000a]/30 border-[#ffb4ab]/30',
+      cvss: null,
+      epss: null,
+    };
+  }
+
+  return {
+    badge: finding.severity,
+    sub: 'Telemetry',
+    color: 'text-[#908fa0] bg-[#010f1f] border-[#1c2b3c]',
+    cvss: null,
+    epss: null,
+  };
 }
 
 export function FindingsTriageClient({
@@ -84,6 +210,28 @@ export function FindingsTriageClient({
   const [selectedFinding, setSelectedFinding] = useState<FindingItem | null>(allFindings[0] || null);
   const [triagingId, setTriagingId] = useState<string | null>(null);
   const [copiedSha, setCopiedSha] = useState(false);
+
+  // Consolidate project list from initialProjects + projects found in findings
+  const allProjectsMap = new Map<string, ProjectItem>();
+  for (const p of initialProjects) {
+    if (p.id) allProjectsMap.set(p.id, p);
+  }
+  for (const f of allFindings) {
+    if (f.projectId && f.project?.name && !allProjectsMap.has(f.projectId)) {
+      allProjectsMap.set(f.projectId, {
+        id: f.projectId,
+        name: f.project.name,
+      });
+    }
+  }
+  const projectList = Array.from(allProjectsMap.values());
+
+  // Repository dropdown selector state
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('ALL');
+
+  // Client-side pagination state
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -146,22 +294,44 @@ export function FindingsTriageClient({
     setTimeout(() => setCopiedSha(false), 2000);
   };
 
-  // Counts
-  const criticalCount = findings.filter((f) => f.severity === 'CRITICAL' && f.status === 'OPEN').length;
-  const highCount = findings.filter((f) => f.severity === 'HIGH' && f.status === 'OPEN').length;
-  const mediumCount = findings.filter((f) => f.severity === 'MEDIUM' && f.status === 'OPEN').length;
-  const lowCount = findings.filter((f) => f.severity === 'LOW' && f.status === 'OPEN').length;
-  const infoCount = findings.filter((f) => f.severity === 'INFO' && f.status === 'OPEN').length;
+  // Scope findings by selected repository
+  const repoScopedFindings = findings.filter((f) => {
+    if (selectedProjectId === 'ALL') return true;
+    return f.projectId === selectedProjectId;
+  });
 
-  // Tool counts
-  const gitleaksCount = findings.filter((f) => f.toolId === 'gitleaks' && f.status === 'OPEN').length;
-  const opengrepCount = findings.filter((f) => f.toolId === 'opengrep' && f.status === 'OPEN').length;
-  const trivyCount = findings.filter((f) => f.toolId === 'trivy' && f.status === 'OPEN').length;
-  const checkovCount = findings.filter((f) => f.toolId === 'checkov' && f.status === 'OPEN').length;
-  const nucleiCount = findings.filter((f) => f.toolId === 'nuclei' && f.status === 'OPEN').length;
+  // Normalize case helper
+  const normSev = (f: FindingItem) => (f.severity || '').toUpperCase();
+  const normStatus = (f: FindingItem) => (f.status || '').toUpperCase();
+  const normTool = (f: FindingItem) => (f.toolId || '').toLowerCase();
 
-  // Filtered List
-  const filteredFindings = findings.filter((f) => {
+  // Severity Counts for the active repository scope (dynamic across repo selection)
+  const criticalCount = repoScopedFindings.filter((f) => normSev(f) === 'CRITICAL').length;
+  const highCount = repoScopedFindings.filter((f) => normSev(f) === 'HIGH').length;
+  const mediumCount = repoScopedFindings.filter((f) => normSev(f) === 'MEDIUM').length;
+  const lowCount = repoScopedFindings.filter((f) => normSev(f) === 'LOW').length;
+  const infoCount = repoScopedFindings.filter((f) => normSev(f) === 'INFO').length;
+
+  // Gate Blocker Count (OPEN Critical + High)
+  const gateBlockerCount = repoScopedFindings.filter(
+    (f) => (normSev(f) === 'CRITICAL' || normSev(f) === 'HIGH') && normStatus(f) === 'OPEN'
+  ).length;
+
+  // Tool counts for the active repository scope
+  const gitleaksCount = repoScopedFindings.filter((f) => normTool(f) === 'gitleaks').length;
+  const opengrepCount = repoScopedFindings.filter((f) => normTool(f) === 'opengrep').length;
+  const trivyCount = repoScopedFindings.filter((f) => normTool(f) === 'trivy').length;
+  const checkovCount = repoScopedFindings.filter((f) => normTool(f) === 'checkov').length;
+  const nucleiCount = repoScopedFindings.filter((f) => normTool(f) === 'nuclei').length;
+
+  // Status counts for the active repository scope
+  const openCount = repoScopedFindings.filter((f) => normStatus(f) === 'OPEN').length;
+  const fixedCount = repoScopedFindings.filter((f) => normStatus(f) === 'FIXED').length;
+  const fpCount = repoScopedFindings.filter((f) => normStatus(f) === 'FALSE_POSITIVE').length;
+  const riskCount = repoScopedFindings.filter((f) => normStatus(f) === 'ACCEPTED_RISK').length;
+
+  // Filtered List based on repository + search + severity + tool + status
+  const filteredFindings = repoScopedFindings.filter((f) => {
     const matchesSearch =
       searchQuery === '' ||
       f.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -170,65 +340,103 @@ export function FindingsTriageClient({
 
     const matchesSeverity =
       severityFilter === 'ALL' ||
-      f.severity === severityFilter ||
-      (severityFilter === 'LOW' && (f.severity === 'LOW' || f.severity === 'INFO'));
-    const matchesTool = toolFilter === 'ALL' || f.toolId.toLowerCase() === toolFilter.toLowerCase();
-    const matchesStatus = statusFilter === 'ALL' || f.status === statusFilter;
+      normSev(f) === severityFilter ||
+      (severityFilter === 'LOW' && (normSev(f) === 'LOW' || normSev(f) === 'INFO'));
+    const matchesTool = toolFilter === 'ALL' || normTool(f) === toolFilter.toLowerCase();
+    const matchesStatus = statusFilter === 'ALL' || normStatus(f) === statusFilter;
 
     return matchesSearch && matchesSeverity && matchesTool && matchesStatus;
   });
 
-  // Dynamic active project name
-  const currentProjectName =
-    selectedFinding?.project?.name || initialProjects[0]?.name || 'All Enrolled Repositories';
+  // Pagination computations
+  const totalPages = Math.max(1, Math.ceil(filteredFindings.length / pageSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedFindings = filteredFindings.slice(startIndex, startIndex + pageSize);
+
+  // Active Project details
+  const selectedProject = projectList.find((p) => p.id === selectedProjectId);
+  const activeRepoName = selectedProject?.name || 'All Enrolled Repositories';
+  const activeBranch = selectedProject?.defaultBranch || 'main';
 
   return (
     <div className="flex flex-col w-full gap-y-4">
-      {/* 1. Sub-Header Context Bar */}
+      {/* 1. Sub-Header Context Bar with Repository Dropdown Selector */}
       <section className="w-full bg-[#0d1c2d] rounded-xl p-4 border border-[#1c2b3c] shadow-md flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
-          {/* Repo Title & GitHub Indicator */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#d4e4fa]">
+          {/* Target Repository Dropdown */}
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#1c2b3c] border border-[#273647] flex items-center justify-center text-[#d4e4fa] shrink-0">
               <Package className="w-4 h-4 text-[#c0c1ff]" />
             </div>
-            <div className="flex items-center gap-1.5 font-sans text-[16px] text-[#d4e4fa]">
-              <span className="text-[#908fa0] font-normal">
-                {currentProjectName.includes('/') ? currentProjectName.split('/')[0] : 'org'}
+
+            <div className="flex flex-col">
+              <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                Target Repository Scope
               </span>
-              <span className="text-[#908fa0]">/</span>
-              <span className="font-bold tracking-tight text-[#d4e4fa]">
-                {currentProjectName.includes('/') ? currentProjectName.split('/')[1] : currentProjectName}
-              </span>
+              <div className="relative flex items-center mt-0.5">
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => {
+                    const newProjId = e.target.value;
+                    setSelectedProjectId(newProjId);
+                    setCurrentPage(1);
+                    const newScope = newProjId === 'ALL'
+                      ? findings
+                      : findings.filter((f) => f.projectId === newProjId);
+                    setSelectedFinding(newScope[0] || null);
+                  }}
+                  className="h-8 pl-2.5 pr-8 rounded-lg bg-[#010f1f] text-[#d4e4fa] font-sans text-[13px] font-semibold border border-[#1c2b3c] hover:border-[#8083ff]/50 focus:outline-none focus:border-[#8083ff] transition-all cursor-pointer appearance-none shadow-sm"
+                >
+                  <option value="ALL">All Enrolled Repositories ({findings.length} findings)</option>
+                  {projectList.map((proj) => {
+                    const count = findings.filter((f) => f.projectId === proj.id).length;
+                    return (
+                      <option key={proj.id} value={proj.id}>
+                        {proj.name} ({count} {count === 1 ? 'finding' : 'findings'})
+                      </option>
+                    );
+                  })}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[#908fa0] absolute right-2.5 pointer-events-none" />
+              </div>
             </div>
           </div>
 
-          {/* Git Branch & SHA */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#122131] border border-[#1c2b3c] text-[#4edea3] font-mono text-[11px]">
-              <GitBranch className="w-3.5 h-3.5" />
-              <span>main</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleCopySha('8f4a21d')}
-              className="flex items-center gap-1 px-2 py-0.5 rounded bg-[#122131] border border-[#1c2b3c] text-[#908fa0] hover:text-[#d4e4fa] font-mono text-[11px] transition-colors"
-              title="Copy Commit SHA"
-            >
-              <span>8f4a21d</span>
-              {copiedSha ? (
-                <Check className="w-3 h-3 text-[#4edea3]" />
-              ) : (
-                <Copy className="w-3 h-3 text-[#908fa0]" />
-              )}
-            </button>
+          {/* Git Branch & Project Quick Link */}
+          <div className="flex items-center gap-2 pt-3 sm:pt-0">
+            {selectedProjectId !== 'ALL' ? (
+              <>
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#122131] border border-[#1c2b3c] text-[#4edea3] font-mono text-[11px]">
+                  <GitBranch className="w-3.5 h-3.5" />
+                  <span>{activeBranch}</span>
+                </div>
+                <Link
+                  href={`/projects/${selectedProjectId}`}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] text-[#c0c1ff] font-mono text-[11px] transition-colors"
+                  title="View repository pipeline details"
+                >
+                  <span>Project Settings</span>
+                  <ExternalLink className="w-3 h-3 ml-0.5" />
+                </Link>
+              </>
+            ) : (
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#122131] border border-[#1c2b3c] text-[#c0c1ff] font-mono text-[11px]">
+                <Layers className="w-3.5 h-3.5 text-[#8083ff]" />
+                <span>Aggregated Scope ({projectList.length} Repos)</span>
+              </div>
+            )}
           </div>
 
           {/* Pipeline Gate Status Pill */}
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#93000a] text-[#ffdad6] border border-[#ffb4ab]/30 font-mono text-[11px] shadow-[0_0_8px_rgba(239,68,68,0.35)]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />
+          <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] border shadow-sm ${
+            gateBlockerCount > 0
+              ? 'bg-[#93000a] text-[#ffdad6] border-[#ffb4ab]/30 shadow-[0_0_8px_rgba(239,68,68,0.35)]'
+              : 'bg-[#00885d]/20 text-[#4edea3] border-[#4edea3]/30'
+          }`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${gateBlockerCount > 0 ? 'bg-[#ffb4ab] animate-pulse' : 'bg-[#4edea3]'}`} />
             <span className="font-semibold uppercase tracking-wider">
-              {criticalCount > 0 ? 'Pipeline Gate: Blocked' : 'Pipeline Gate: Passed'}
+              {gateBlockerCount > 0 ? `Pipeline Gate: Blocked (${gateBlockerCount})` : 'Pipeline Gate: Passed'}
             </span>
           </div>
         </div>
@@ -301,7 +509,7 @@ export function FindingsTriageClient({
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
               <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">Secrets</span>
-              <span className="font-mono text-[11px] text-[#908fa0] truncate">Gitleaks v8.18</span>
+              <span className="font-mono text-[11px] text-[#908fa0] truncate">Gitleaks Engine</span>
             </div>
             <span
               className={`w-2 h-2 rounded-full ${
@@ -340,7 +548,7 @@ export function FindingsTriageClient({
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
               <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">SAST</span>
-              <span className="font-mono text-[11px] text-[#908fa0] truncate">Opengrep v1.2</span>
+              <span className="font-mono text-[11px] text-[#908fa0] truncate">Opengrep Engine</span>
             </div>
             <CheckCircle2 className="w-4 h-4 text-[#4edea3]" />
           </div>
@@ -375,7 +583,7 @@ export function FindingsTriageClient({
               <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">
                 SCA &amp; SBOM
               </span>
-              <span className="font-mono text-[11px] text-[#908fa0] truncate">Trivy v0.51</span>
+              <span className="font-mono text-[11px] text-[#908fa0] truncate">Trivy SCA Engine</span>
             </div>
             <span
               className={`w-2 h-2 rounded-full ${
@@ -416,7 +624,7 @@ export function FindingsTriageClient({
               <span className="font-sans text-[13px] font-semibold text-[#d4e4fa] truncate">
                 IaC Posture
               </span>
-              <span className="font-mono text-[11px] text-[#908fa0] truncate">Checkov v3.2</span>
+              <span className="font-mono text-[11px] text-[#908fa0] truncate">Checkov IaC Engine</span>
             </div>
             <CheckCircle2 className="w-4 h-4 text-[#4edea3]" />
           </div>
@@ -465,7 +673,7 @@ export function FindingsTriageClient({
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
               <span className="font-sans text-[13px] font-semibold text-[#908fa0] truncate">DAST</span>
-              <span className="font-mono text-[11px] text-[#908fa0] truncate">Nuclei v3.1</span>
+              <span className="font-mono text-[11px] text-[#908fa0] truncate">Nuclei DAST Engine</span>
             </div>
             <Minus className="w-4 h-4 text-[#908fa0]" />
           </div>
@@ -497,7 +705,7 @@ export function FindingsTriageClient({
           {/* Severity Filter Pills */}
           <div className="flex items-center gap-1 bg-[#010f1f] p-0.5 rounded-lg border border-[#1c2b3c]">
             {[
-              { id: 'ALL', label: `All (${findings.length})` },
+              { id: 'ALL', label: `All (${repoScopedFindings.length})` },
               { id: 'CRITICAL', label: `Critical (${criticalCount})`, dotColor: '#ffb4ab' },
               { id: 'HIGH', label: `High (${highCount})` },
               { id: 'MEDIUM', label: `Medium (${mediumCount})` },
@@ -526,11 +734,12 @@ export function FindingsTriageClient({
             onChange={(e) => setToolFilter(e.target.value)}
             className="h-8 px-2.5 rounded bg-[#010f1f] border border-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#c0c1ff] cursor-pointer"
           >
-            <option value="ALL">Tool: All Engines</option>
-            <option value="gitleaks">Tool: Gitleaks</option>
-            <option value="trivy">Tool: Trivy</option>
-            <option value="opengrep">Tool: Opengrep</option>
-            <option value="grype">Tool: Grype</option>
+            <option value="ALL">All Tools ({repoScopedFindings.length})</option>
+            <option value="gitleaks">Gitleaks Secrets ({gitleaksCount})</option>
+            <option value="trivy">Trivy SCA ({trivyCount})</option>
+            <option value="opengrep">Opengrep SAST ({opengrepCount})</option>
+            <option value="checkov">Checkov IaC ({checkovCount})</option>
+            <option value="nuclei">Nuclei DAST ({nucleiCount})</option>
           </select>
 
           {/* Status Dropdown */}
@@ -539,11 +748,11 @@ export function FindingsTriageClient({
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-8 px-2.5 rounded bg-[#010f1f] border border-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#c0c1ff] cursor-pointer"
           >
-            <option value="ALL">Status: All Statuses</option>
-            <option value="OPEN">Status: Open</option>
-            <option value="FIXED">Status: Fixed</option>
-            <option value="FALSE_POSITIVE">Status: False Positive</option>
-            <option value="ACCEPTED_RISK">Status: Accepted Risk</option>
+            <option value="ALL">All Statuses ({repoScopedFindings.length})</option>
+            <option value="OPEN">Open ({openCount})</option>
+            <option value="FIXED">Remediated ({fixedCount})</option>
+            <option value="FALSE_POSITIVE">False Positive ({fpCount})</option>
+            <option value="ACCEPTED_RISK">Accepted Risk ({riskCount})</option>
           </select>
         </div>
 
@@ -555,7 +764,7 @@ export function FindingsTriageClient({
           <span>•</span>
           <span className="text-[#ffb4ab] font-medium flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-pulse" />
-            {criticalCount} Gate Blockers
+            {gateBlockerCount} Gate Blockers
           </span>
         </div>
       </section>
@@ -579,16 +788,17 @@ export function FindingsTriageClient({
             </div>
           </div>
 
-          <div className="w-full overflow-x-auto">
+          {/* Truncated Table Container with Vertical Scrolling & Sticky Header */}
+          <div className="w-full overflow-x-auto max-h-[520px] overflow-y-auto relative scrollbar-thin scrollbar-thumb-[#1c2b3c] scrollbar-track-transparent">
             <table className="w-full text-left border-collapse">
-              <thead>
+              <thead className="sticky top-0 z-20 bg-[#010f1f] shadow-sm">
                 <tr className="bg-[#010f1f] text-[#908fa0] font-mono text-[11px] uppercase tracking-wider border-b border-[#1c2b3c]">
-                  <th className="py-2.5 px-3">Severity</th>
-                  <th className="py-2.5 px-3">Finding / CVE</th>
-                  <th className="py-2.5 px-3">Engine</th>
-                  <th className="py-2.5 px-3">Artifact / Path</th>
-                  <th className="py-2.5 px-3">Telemetry</th>
-                  <th className="py-2.5 px-3 text-right">Inspect</th>
+                  <th className="py-2.5 px-3 bg-[#010f1f]">Severity</th>
+                  <th className="py-2.5 px-3 bg-[#010f1f]">Finding / CVE</th>
+                  <th className="py-2.5 px-3 bg-[#010f1f]">Engine</th>
+                  <th className="py-2.5 px-3 bg-[#010f1f]">Artifact / Path</th>
+                  <th className="py-2.5 px-3 bg-[#010f1f]">Telemetry</th>
+                  <th className="py-2.5 px-3 bg-[#010f1f] text-right">Inspect</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1c2b3c] font-sans text-[12px]">
@@ -598,10 +808,12 @@ export function FindingsTriageClient({
                       <div className="flex flex-col items-center justify-center gap-2">
                         <CheckCircle2 className="w-8 h-8 text-[#4edea3]" />
                         <span className="font-sans text-[14px] text-[#d4e4fa] font-medium">
-                          No vulnerability findings recorded yet
+                          No vulnerability findings match current filter
                         </span>
                         <span className="font-mono text-[11px] text-[#908fa0] max-w-sm">
-                          Trigger a scan on an enrolled repository to generate deduplicated SARIF findings.
+                          {selectedProjectId !== 'ALL'
+                            ? `No active findings in ${activeRepoName}. Trigger a scan to re-index.`
+                            : 'Trigger a scan on an enrolled repository to generate deduplicated SARIF findings.'}
                         </span>
                         <Link
                           href="/projects"
@@ -614,7 +826,7 @@ export function FindingsTriageClient({
                     </td>
                   </tr>
                 ) : (
-                  filteredFindings.map((finding) => {
+                  paginatedFindings.map((finding) => {
                   const isSelected = selectedFinding?.id === finding.id;
 
                   return (
@@ -643,7 +855,7 @@ export function FindingsTriageClient({
                               </span>
                             )}
                           </div>
-                          <span className="text-[#908fa0] text-[11px] truncate max-w-xs">
+                          <span className="text-[#908fa0] text-[11px] truncate max-w-xs" title={finding.title}>
                             {finding.title}
                           </span>
                         </div>
@@ -653,11 +865,15 @@ export function FindingsTriageClient({
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px]">
                         <span className="px-1.5 py-0.5 rounded bg-[#010f1f] text-[#c7c4d7] border border-[#1c2b3c]">
                           {finding.toolId === 'gitleaks'
-                            ? 'Gitleaks v8.18'
+                            ? 'Gitleaks'
                             : finding.toolId === 'trivy'
                             ? 'Trivy SCA'
                             : finding.toolId === 'opengrep'
                             ? 'Opengrep'
+                            : finding.toolId === 'checkov'
+                            ? 'Checkov'
+                            : finding.toolId === 'nuclei'
+                            ? 'Nuclei'
                             : finding.toolId}
                         </span>
                       </td>
@@ -675,23 +891,19 @@ export function FindingsTriageClient({
 
                       {/* Telemetry */}
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px]">
-                        {finding.toolId === 'gitleaks' ? (
-                          <span className="text-[#ffb4ab] bg-[#93000a]/30 border border-[#ffb4ab]/30 px-1.5 py-0.5 rounded font-bold">
-                            Secret Match
-                          </span>
-                        ) : finding.severity === 'CRITICAL' ? (
-                          <span className="text-[#ffb4ab] bg-[#93000a]/40 border border-[#ffb4ab]/30 px-1.5 py-0.5 rounded">
-                            EPSS: 94.2%
-                          </span>
-                        ) : finding.severity === 'HIGH' ? (
-                          <span className="text-[#f97316] bg-[#431407] border border-[#f97316]/30 px-1.5 py-0.5 rounded">
-                            CVSS 8.8
-                          </span>
-                        ) : (
-                          <span className="text-[#4edea3] bg-[#00885d]/30 border border-[#4edea3]/30 px-1.5 py-0.5 rounded">
-                            AST Verified
-                          </span>
-                        )}
+                        {(() => {
+                          const telem = getFindingTelemetry(finding);
+                          return (
+                            <div className="flex items-center gap-1.5">
+                              <span className={`px-1.5 py-0.5 rounded border ${telem.color}`}>
+                                {telem.badge}
+                              </span>
+                              <span className="text-[10px] text-[#908fa0] hidden xl:inline">
+                                {telem.sub}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Inspect Arrow */}
@@ -709,19 +921,85 @@ export function FindingsTriageClient({
             </table>
           </div>
 
-          {/* Table Footer */}
-          <div className="px-4 py-2.5 bg-[#010f1f] border-t border-[#1c2b3c] flex items-center justify-between font-mono text-[11px] text-[#908fa0]">
-            <span>
-              {filteredFindings.length} of {findings.length} Findings Triaged
-            </span>
-            <div className="flex items-center gap-1">
-              <button className="px-2 py-0.5 rounded bg-[#122131] hover:text-[#d4e4fa] border border-[#1c2b3c]">
-                Prev
-              </button>
-              <span className="px-2 text-[#d4e4fa]">Page 1 of 1</span>
-              <button className="px-2 py-0.5 rounded bg-[#122131] hover:text-[#d4e4fa] border border-[#1c2b3c]">
-                Next
-              </button>
+          {/* Table Footer with Client-Side Pagination */}
+          <div className="px-4 py-3 bg-[#010f1f] border-t border-[#1c2b3c] flex flex-wrap items-center justify-between gap-3 font-mono text-[11px] text-[#908fa0]">
+            <div className="flex items-center gap-2">
+              <span>
+                Showing{' '}
+                <strong className="text-[#d4e4fa]">
+                  {filteredFindings.length === 0 ? 0 : startIndex + 1}
+                </strong>{' '}
+                to{' '}
+                <strong className="text-[#d4e4fa]">
+                  {Math.min(startIndex + pageSize, filteredFindings.length)}
+                </strong>{' '}
+                of <strong className="text-[#d4e4fa]">{filteredFindings.length}</strong> findings
+              </span>
+              {selectedProjectId !== 'ALL' && (
+                <span className="text-[#8083ff]">
+                  (in {activeRepoName})
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-4">
+              {/* Rows Per Page Selector */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[#908fa0] text-[10px] uppercase">Per Page:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="h-7 px-2 rounded bg-[#122131] border border-[#1c2b3c] text-[#d4e4fa] font-mono text-[11px] cursor-pointer focus:outline-none focus:border-[#8083ff]"
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+              </div>
+
+              {/* Prev / Page / Next Buttons */}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage(1)}
+                  className="px-2 py-1 rounded bg-[#122131] hover:bg-[#1c2b3c] disabled:opacity-40 disabled:pointer-events-none text-[#d4e4fa] border border-[#1c2b3c] transition-colors"
+                  title="First Page"
+                >
+                  «
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 rounded bg-[#122131] hover:bg-[#1c2b3c] disabled:opacity-40 disabled:pointer-events-none text-[#d4e4fa] border border-[#1c2b3c] transition-colors"
+                >
+                  Prev
+                </button>
+                <span className="px-3 py-1 rounded bg-[#0d1c2d] text-[#c0c1ff] font-semibold border border-[#1c2b3c]">
+                  Page {safePage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1 rounded bg-[#122131] hover:bg-[#1c2b3c] disabled:opacity-40 disabled:pointer-events-none text-[#d4e4fa] border border-[#1c2b3c] transition-colors"
+                >
+                  Next
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage(totalPages)}
+                  className="px-2 py-1 rounded bg-[#122131] hover:bg-[#1c2b3c] disabled:opacity-40 disabled:pointer-events-none text-[#d4e4fa] border border-[#1c2b3c] transition-colors"
+                  title="Last Page"
+                >
+                  »
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -739,74 +1017,197 @@ export function FindingsTriageClient({
               </span>
             </div>
           </div>
-        ) : (
-          <div className="w-full lg:w-[480px] bg-[#0d1c2d] rounded-xl border border-[#1c2b3c] shadow-2xl flex flex-col shrink-0 overflow-hidden">
-            {/* Drawer Header */}
-            <div className="p-4 bg-[#122131] border-b border-[#1c2b3c] flex items-center justify-between">
-              <div className="flex items-center gap-2 truncate">
-                <Badge variant={selectedFinding.severity}>{selectedFinding.severity}</Badge>
-                <span className="font-mono text-[12px] font-bold text-[#d4e4fa] truncate">
-                  {selectedFinding.ruleId}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Link
-                  href="/scanners"
-                  className="p-1 rounded text-[#908fa0] hover:text-[#d4e4fa] transition-colors"
-                  title="View SARIF Specification"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
+        ) : (() => {
+          const findingProject =
+            selectedFinding.project || projectList.find((p) => p.id === selectedFinding.projectId);
+          const findingTelemetry = getFindingTelemetry(selectedFinding);
 
-            {/* Metadata Grid */}
-            <div className="p-4 bg-[#010f1f] border-b border-[#1c2b3c] grid grid-cols-2 gap-3 font-mono text-[11px]">
-              <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Detected By</span>
-                <span className="text-[#d4e4fa] px-1.5 py-0.5 rounded bg-[#122131] border border-[#1c2b3c] inline-block">
-                  {selectedFinding.toolId === 'gitleaks'
-                    ? 'Gitleaks v8.18.4'
-                    : selectedFinding.toolId === 'trivy'
-                    ? 'Trivy SCA v0.51'
-                    : selectedFinding.toolId}
-                </span>
-              </div>
+          return (
+            <div className="w-full lg:w-[480px] bg-[#0d1c2d] rounded-xl border border-[#1c2b3c] shadow-2xl flex flex-col shrink-0 overflow-hidden">
+              {/* Drawer Header */}
+              <div className="p-4 bg-[#122131] border-b border-[#1c2b3c] flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 truncate">
+                    <Badge variant={selectedFinding.severity}>{selectedFinding.severity}</Badge>
+                    <span className="font-mono text-[12px] font-bold text-[#d4e4fa] truncate">
+                      {selectedFinding.ruleId}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Link
+                      href="/scanners"
+                      className="p-1 rounded text-[#908fa0] hover:text-[#d4e4fa] transition-colors"
+                      title="View Scanner Details"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
 
-              <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">File Location</span>
-                <span className="text-[#c0c1ff] truncate block">
-                  {selectedFinding.filePath}
-                  {selectedFinding.startLine ? `:${selectedFinding.startLine}` : ''}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Detected By</span>
-                <span className="text-[#d4e4fa] truncate block">
-                  {selectedFinding.triagedBy || `${selectedFinding.toolId.toUpperCase()} Engine`}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Fingerprint</span>
-                <span className="text-[#c0c1ff] font-mono truncate block" title={selectedFinding.fingerprint}>
-                  {selectedFinding.fingerprint.slice(0, 16)}...
-                </span>
+                {/* Repository Quick Banner */}
+                <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#010f1f] border border-[#1c2b3c] text-[11px] font-mono">
+                  <div className="flex items-center gap-2 truncate text-[#d4e4fa]">
+                    <Package className="w-3.5 h-3.5 text-[#8083ff] shrink-0" />
+                    <span className="font-semibold truncate">
+                      {findingProject?.name || 'Repository N/A'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="flex items-center gap-1 text-[#4edea3] text-[10px]">
+                      <GitBranch className="w-3 h-3" />
+                      {findingProject?.defaultBranch || 'main'}
+                    </span>
+                    {findingProject?.id && (
+                      <Link
+                        href={`/projects/${findingProject.id}`}
+                        className="text-[#c0c1ff] hover:text-white transition-colors text-[10px] underline ml-1"
+                        title="Open project pipeline"
+                      >
+                        Settings
+                      </Link>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Current Status</span>
-                <Badge variant={selectedFinding.status}>{selectedFinding.status}</Badge>
+              {/* Metadata Grid */}
+              <div className="p-4 bg-[#010f1f] border-b border-[#1c2b3c] grid grid-cols-2 gap-3 font-mono text-[11px]">
+                <div>
+                  <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Repository</span>
+                  <Link
+                    href={`/projects/${findingProject?.id || selectedFinding.projectId}`}
+                    className="text-[#8083ff] hover:underline font-semibold flex items-center gap-1 truncate"
+                    title="View repository pipeline details"
+                  >
+                    <Package className="w-3 h-3 shrink-0 text-[#8083ff]" />
+                    <span className="truncate">{findingProject?.name || 'Project Pipeline'}</span>
+                  </Link>
+                </div>
+
+                <div>
+                  <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Detected By</span>
+                  <span className="text-[#d4e4fa] px-1.5 py-0.5 rounded bg-[#122131] border border-[#1c2b3c] inline-block capitalize">
+                    {selectedFinding.toolId === 'gitleaks'
+                      ? 'Gitleaks Engine'
+                      : selectedFinding.toolId === 'trivy'
+                      ? 'Trivy SCA Engine'
+                      : selectedFinding.toolId === 'opengrep'
+                      ? 'Opengrep Engine'
+                      : selectedFinding.toolId === 'checkov'
+                      ? 'Checkov IaC Engine'
+                      : selectedFinding.toolId === 'nuclei'
+                      ? 'Nuclei DAST Engine'
+                      : `${selectedFinding.toolId} Engine`}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">File Location</span>
+                  <span className="text-[#c0c1ff] truncate block" title={selectedFinding.filePath}>
+                    {selectedFinding.filePath}
+                    {selectedFinding.startLine ? `:${selectedFinding.startLine}` : ''}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Telemetry Signal</span>
+                  <span className={`px-1.5 py-0.5 rounded border inline-block text-[10px] ${findingTelemetry?.color || ''}`}>
+                    {findingTelemetry?.badge}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Current Status</span>
+                  <Badge variant={selectedFinding.status}>{selectedFinding.status}</Badge>
+                </div>
+
+                <div>
+                  <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Pipeline Policy</span>
+                  <span className={selectedFinding.severity === 'CRITICAL' || selectedFinding.severity === 'HIGH' ? 'text-[#ffb4ab] font-bold' : 'text-[#4edea3]'}>
+                    {selectedFinding.severity === 'CRITICAL' || selectedFinding.severity === 'HIGH' ? 'Gate Blocker' : 'Advisory Only'}
+                  </span>
+                </div>
+
+                <div className="col-span-2">
+                  <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Fingerprint</span>
+                  <div className="flex items-center justify-between px-2 py-1 rounded bg-[#122131] border border-[#1c2b3c] text-[10px] text-[#908fa0]">
+                    <span className="font-mono truncate mr-2" title={selectedFinding.fingerprint}>
+                      {selectedFinding.fingerprint}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopySha(selectedFinding.fingerprint)}
+                      className="text-[#c0c1ff] hover:text-white shrink-0 p-0.5"
+                      title="Copy Fingerprint"
+                    >
+                      {copiedSha ? <Check className="w-3.5 h-3.5 text-[#4edea3]" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <span className="text-[#908fa0] block mb-0.5 font-sans text-[10px] uppercase">Gate Status</span>
-                <span className={selectedFinding.severity === 'CRITICAL' || selectedFinding.severity === 'HIGH' ? 'text-[#ffb4ab] font-bold' : 'text-[#4edea3]'}>
-                  {selectedFinding.severity === 'CRITICAL' || selectedFinding.severity === 'HIGH' ? 'Blocking Gate' : 'Advisory Only'}
-                </span>
-              </div>
-            </div>
+              {/* Threat Intelligence / EPSS & CVSS Metric Card */}
+              {(selectedFinding.cveId || findingTelemetry?.cvss || findingTelemetry?.epss || selectedFinding.ruleId.startsWith('CVE-')) && (
+                <div className="p-3.5 bg-[#010f1f] border-b border-[#1c2b3c] flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#c0c1ff]">
+                      <Zap className="w-3.5 h-3.5 text-[#8083ff]" />
+                      <span className="font-semibold text-[#d4e4fa]">Threat Intelligence</span>
+                    </div>
+                    {selectedFinding.cveId || selectedFinding.ruleId.startsWith('CVE-') ? (
+                      <a
+                        href={`https://nvd.nist.gov/vuln/detail/${selectedFinding.cveId || selectedFinding.ruleId}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-mono text-[#8083ff] hover:underline flex items-center gap-1"
+                      >
+                        <span>{selectedFinding.cveId || selectedFinding.ruleId}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : null}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                    {/* CVSS Metric Card */}
+                    <div className="p-2.5 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c] flex flex-col gap-1">
+                      <div className="flex items-center justify-between text-[#908fa0] text-[10px] uppercase font-sans">
+                        <span>CVSS v3.1</span>
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-[#1c2b3c] text-[#c0c1ff]">Base</span>
+                      </div>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-bold text-[16px] text-[#d4e4fa]">
+                          {findingTelemetry?.cvss || selectedFinding.cvssScore || 'N/A'}
+                        </span>
+                        <span className="text-[10px] text-[#908fa0]">/ 10.0</span>
+                      </div>
+                      {selectedFinding.cvssVector && (
+                        <span className="text-[9px] text-[#908fa0] truncate" title={selectedFinding.cvssVector}>
+                          {selectedFinding.cvssVector}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* EPSS Exploit Probability Card */}
+                    <div className="p-2.5 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c] flex flex-col gap-1">
+                      <div className="flex items-center justify-between text-[#908fa0] text-[10px] uppercase font-sans">
+                        <span>EPSS v3</span>
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-[#1c2b3c] text-[#f97316]">FIRST.org</span>
+                      </div>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-bold text-[16px] text-[#ffb4ab]">
+                          {findingTelemetry?.epss ? `${findingTelemetry.epss}%` : selectedFinding.epssScore ? `${(Number(selectedFinding.epssScore) * 100).toFixed(1)}%` : 'Pending'}
+                        </span>
+                        <span className="text-[10px] text-[#908fa0]">exploit prob.</span>
+                      </div>
+                      {selectedFinding.epssPercentile && (
+                        <span className="text-[9px] text-[#4edea3]">
+                          {(Number(selectedFinding.epssPercentile) * 100).toFixed(1)}th percentile
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
             {/* Syntactic Context / Code & Vulnerability Location Viewer */}
             <div className="p-4 border-b border-[#1c2b3c] flex flex-col gap-3">
@@ -967,7 +1368,8 @@ export function FindingsTriageClient({
               </Button>
             </div>
           </div>
-        )}
+          );
+        })()}
       </section>
     </div>
   );

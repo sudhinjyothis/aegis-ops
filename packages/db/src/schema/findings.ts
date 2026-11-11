@@ -1,4 +1,4 @@
-import { pgTable, text, integer, jsonb, timestamp, uuid, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, jsonb, timestamp, uuid, uniqueIndex, index, numeric } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { projects } from './projects';
 import { scanJobs } from './scan-jobs';
@@ -37,6 +37,15 @@ export const findings = pgTable(
     triagedBy: text('triaged_by'),
     triagedAt: timestamp('triaged_at', { withTimezone: true }),
     rawSarif: jsonb('raw_sarif').$type<Record<string, unknown>>(),
+
+    // Threat & Vulnerability Intelligence (FIRST.org EPSS & NVD/OSV CVSS)
+    cveId: text('cve_id'),
+    cvssScore: numeric('cvss_score', { precision: 3, scale: 1 }),
+    cvssVector: text('cvss_vector'),
+    epssScore: numeric('epss_score', { precision: 6, scale: 5 }),
+    epssPercentile: numeric('epss_percentile', { precision: 6, scale: 5 }),
+    enrichedAt: timestamp('enriched_at', { withTimezone: true }),
+
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).defaultNow().notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
@@ -51,8 +60,26 @@ export const findings = pgTable(
     projectStatusIdx: index('findings_project_status_idx').on(table.projectId, table.status),
     severityIdx: index('findings_severity_idx').on(table.severity),
     toolIdx: index('findings_tool_idx').on(table.toolId),
+    cveIdx: index('findings_cve_idx').on(table.cveId),
   })
 );
+
+/**
+ * Global cache for external Vulnerability Intelligence (EPSS & CVSS)
+ * Allows instant lookups across projects and avoids redundant external API calls.
+ */
+export const cveMetadataCache = pgTable('cve_metadata_cache', {
+  cveId: text('cve_id').primaryKey(),
+  cvssScore: numeric('cvss_score', { precision: 3, scale: 1 }),
+  cvssVector: text('cvss_vector'),
+  cvssSeverity: text('cvss_severity'),
+  epssScore: numeric('epss_score', { precision: 6, scale: 5 }),
+  epssPercentile: numeric('epss_percentile', { precision: 6, scale: 5 }),
+  cweIds: text('cwe_ids').array(),
+  description: text('description'),
+  cachedAt: timestamp('cached_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const findingsRelations = relations(findings, ({ one }) => ({
   project: one(projects, {
@@ -67,3 +94,5 @@ export const findingsRelations = relations(findings, ({ one }) => ({
 
 export type Finding = typeof findings.$inferSelect;
 export type NewFinding = typeof findings.$inferInsert;
+export type CveMetadataCache = typeof cveMetadataCache.$inferSelect;
+export type NewCveMetadataCache = typeof cveMetadataCache.$inferInsert;

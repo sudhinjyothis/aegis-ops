@@ -4,7 +4,6 @@ import { db, schema } from '@aegisops/db';
 import { eq, desc } from 'drizzle-orm';
 import { Header } from '@/components/layout/header';
 import { ProjectSettingsClient } from '@/components/projects/project-settings-client';
-import { ProjectScanButton } from '@/components/projects/project-scan-button';
 import { ArrowLeft } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -62,17 +61,6 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
       <Header
         title={project.name}
         subtitle="Scanner Integrations & Gating Rules — Policy Engine v1.8"
-        actions={
-          <div className="flex items-center gap-3">
-            <Link
-              href="/projects"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#122131] hover:bg-[#1c2b3c] border border-[#1c2b3c] text-[#c7c4d7] hover:text-[#d4e4fa] rounded-lg text-xs font-mono transition"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Repositories
-            </Link>
-            <ProjectScanButton projectId={project.id} />
-          </div>
-        }
       />
 
       <div className="p-6 w-full max-w-[1700px] mx-auto">

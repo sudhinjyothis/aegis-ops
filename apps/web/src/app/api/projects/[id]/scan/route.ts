@@ -63,7 +63,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: 'No active scanners enabled for this project. Enable Gitleaks in settings to scan.',
+          error: 'No active scanners enabled for this project. Enable scanners in repository settings to scan.',
         },
         { status: 400 }
       );

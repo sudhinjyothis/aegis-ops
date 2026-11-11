@@ -12,7 +12,7 @@ export class TrivyPlugin extends BaseScannerPlugin {
   readonly description =
     'Comprehensive vulnerability scanner for open-source dependencies, OS packages, and SBOM generation with EPSS risk scores.';
   readonly binaryPath: string = process.env.TRIVY_BINARY_PATH || '/usr/local/bin/trivy';
-  readonly isImplemented = false; // Stub - Active in Milestone 2
+  readonly isImplemented = true;
   readonly milestone = 2;
 
   public buildCommand(
@@ -25,6 +25,7 @@ export class TrivyPlugin extends BaseScannerPlugin {
         'fs',
         '--scanners',
         'vuln',
+        '--include-dev-deps',
         '--format',
         'sarif',
         '--output',
@@ -32,5 +33,9 @@ export class TrivyPlugin extends BaseScannerPlugin {
         options.repoDir,
       ],
     };
+  }
+
+  protected override isAcceptableExitCode(code: number | null): boolean {
+    return code === 0 || code === 1;
   }
 }

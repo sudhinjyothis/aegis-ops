@@ -115,6 +115,23 @@ export class SarifNormalizer {
         // Determine unified severity
         const severity = this.mapSeverity(res.level, ruleMeta, toolId);
 
+        // Extract CVE identifier if present in rule or message
+        let cveId: string | null = null;
+        const cveMatch = ruleId.match(/CVE-\d{4}-\d+/i) || (description || '').match(/CVE-\d{4}-\d+/i);
+        if (cveMatch) {
+          cveId = cveMatch[0].toUpperCase();
+        }
+
+        // Extract native CVSS score if present in SARIF properties
+        const rawProps = (res.properties || {}) as Record<string, any>;
+        const rawRuleProps = (ruleMeta?.properties || {}) as Record<string, any>;
+        const rawScore =
+          rawProps['security-severity'] ??
+          rawRuleProps['security-severity'] ??
+          rawProps.cvss ??
+          rawRuleProps.cvss;
+        const cvssScore = rawScore !== undefined && rawScore !== null ? Number(rawScore).toFixed(1) : null;
+
         // Generate deterministic deduplication fingerprint
         const fingerprint = this.computeFingerprint(toolId, ruleId, filePath, startLine, snippet, res);
 
@@ -134,6 +151,8 @@ export class SarifNormalizer {
           fingerprint,
           status: 'OPEN',
           rawSarif: res as unknown as Record<string, unknown>,
+          cveId,
+          cvssScore,
         });
       }
     }
