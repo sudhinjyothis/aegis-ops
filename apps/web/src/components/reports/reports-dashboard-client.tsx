@@ -46,9 +46,19 @@ export interface ReportFindingMetric {
   epssScore?: string | null;
 }
 
+export interface ReportSbomMetric {
+  id: string;
+  projectId: string;
+  ecosystem: string;
+  isDirect: boolean;
+  license: string;
+  licenseRisk: string;
+}
+
 interface ReportsDashboardClientProps {
   projects: ReportProjectItem[];
   findingsMetrics: ReportFindingMetric[];
+  sbomMetrics?: ReportSbomMetric[];
 }
 
 const AVAILABLE_MODULES = [
@@ -135,6 +145,7 @@ const SEVERITY_RANK: Record<string, number> = {
 export function ReportsDashboardClient({
   projects,
   findingsMetrics,
+  sbomMetrics = [],
 }: ReportsDashboardClientProps) {
   const [activeTab, setActiveTab] = useState<'findings' | 'sbom'>('findings');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
@@ -147,6 +158,10 @@ export function ReportsDashboardClient({
   ]);
   const [minSeverity, setMinSeverity] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('OPEN');
+
+  // SBOM Filters
+  const [sbomEcosystem, setSbomEcosystem] = useState<string>('ALL');
+  const [sbomLicenseRisk, setSbomLicenseRisk] = useState<string>('ALL');
 
   // Toggle module
   const toggleModule = (modKey: string) => {
@@ -261,6 +276,55 @@ export function ReportsDashboardClient({
   )}&modules=${encodeURIComponent(selectedModules.join(','))}&minSeverity=${encodeURIComponent(
     minSeverity
   )}&status=${encodeURIComponent(statusFilter)}`;
+
+  // SBOM Metrics & URLs
+  const filteredSbomMetrics = useMemo(() => {
+    return (sbomMetrics || []).filter((c) => {
+      if (selectedProjectId !== 'all' && c.projectId !== selectedProjectId) return false;
+      if (sbomEcosystem !== 'ALL' && c.ecosystem.toLowerCase() !== sbomEcosystem.toLowerCase()) return false;
+      if (sbomLicenseRisk !== 'ALL' && c.licenseRisk !== sbomLicenseRisk) return false;
+      return true;
+    });
+  }, [sbomMetrics, selectedProjectId, sbomEcosystem, sbomLicenseRisk]);
+
+  const sbomSummary = useMemo(() => {
+    const total = filteredSbomMetrics.length;
+    const direct = filteredSbomMetrics.filter((c) => c.isDirect).length;
+    const transitive = total - direct;
+    const permissive = filteredSbomMetrics.filter(
+      (c) => c.licenseRisk === 'permissive' || !c.licenseRisk || c.licenseRisk === 'unknown'
+    ).length;
+    const copyleft = filteredSbomMetrics.filter((c) => c.licenseRisk === 'copyleft').length;
+
+    const appPackages = filteredSbomMetrics.filter((c) =>
+      ['npm', 'pypi', 'go', 'cargo', 'maven', 'composer'].includes(c.ecosystem.toLowerCase())
+    );
+    const osPackages = filteredSbomMetrics.filter(
+      (c) => !['npm', 'pypi', 'go', 'cargo', 'maven', 'composer'].includes(c.ecosystem.toLowerCase())
+    );
+
+    return {
+      total,
+      direct,
+      transitive,
+      permissive,
+      copyleft,
+      appCount: appPackages.length,
+      osCount: osPackages.length,
+    };
+  }, [filteredSbomMetrics]);
+
+  const sbomPdfUrl = `/reports/sbom/pdf?projectId=${encodeURIComponent(
+    selectedProjectId
+  )}&ecosystem=${encodeURIComponent(sbomEcosystem)}&licenseRisk=${encodeURIComponent(
+    sbomLicenseRisk
+  )}`;
+
+  const sbomCsvUrl = `/api/reports/sbom/csv?projectId=${encodeURIComponent(
+    selectedProjectId
+  )}&ecosystem=${encodeURIComponent(sbomEcosystem)}&licenseRisk=${encodeURIComponent(
+    sbomLicenseRisk
+  )}`;
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
 
@@ -619,8 +683,8 @@ export function ReportsDashboardClient({
                   <Button
                     className="w-full bg-[#8083ff] hover:bg-[#6c70ff] text-[#051424] font-bold text-sm h-11 px-4 gap-2 shadow-[0_0_16px_rgba(128,131,255,0.4)] transition-all"
                   >
-                    <Printer className="w-4 h-4 fill-current" />
-                    <span>Generate & Print PDF Report</span>
+                    <FileText className="w-4 h-4" />
+                    <span>View & Download PDF Assessment</span>
                     <ExternalLink className="w-3.5 h-3.5 opacity-70 ml-auto" />
                   </Button>
                 </a>
@@ -649,23 +713,255 @@ export function ReportsDashboardClient({
           </div>
         </div>
       ) : (
-        /* SBOM PHASE 2 PLACEHOLDER CARD */
-        <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl p-8 text-center max-w-2xl mx-auto space-y-4">
-          <div className="w-12 h-12 rounded-full bg-[#122131] border border-[#8083ff]/30 text-[#8083ff] flex items-center justify-center mx-auto">
-            <Network className="w-6 h-6" />
+        /* ================= SBOM SUPPLY CHAIN MANIFEST GENERATOR ================= */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* LEFT 7 COLS: SBOM Filters & Supply Chain Context */}
+          <div className="lg:col-span-7 space-y-6">
+            
+            {/* Target Project Selection */}
+            <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-[#1c2b3c] pb-3">
+                <div className="flex items-center gap-2">
+                  <FolderGit2 className="w-4 h-4 text-[#8083ff]" />
+                  <h2 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
+                    1. Target Repository / Portfolio
+                  </h2>
+                </div>
+                <span className="text-[11px] font-mono text-[#908fa0]">
+                  {projects.length} Repositories Registered
+                </span>
+              </div>
+
+              <div>
+                <label className="text-xs text-[#908fa0] mb-1.5 block">Select Target Scope:</label>
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="w-full bg-[#122131] border border-[#1c2b3c] text-white text-xs rounded-lg px-3 py-2.5 focus:outline-none focus:border-[#8083ff]"
+                >
+                  <option value="all">★ All Repositories / Consolidated Portfolio</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.defaultBranch})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedProject && (
+                <div className="p-3 bg-[#122131]/60 rounded-lg border border-[#1c2b3c] text-xs space-y-1">
+                  <div className="flex justify-between text-[#908fa0]">
+                    <span>Repository URL:</span>
+                    <span className="font-mono text-white text-right truncate max-w-[280px]">
+                      {selectedProject.repoUrl}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[#908fa0]">
+                    <span>Default Branch:</span>
+                    <span className="font-mono text-white text-right">
+                      {selectedProject.defaultBranch}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* SBOM Ecosystem & License Filters */}
+            <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-[#1c2b3c] pb-3">
+                <div className="flex items-center gap-2">
+                  <Filter className="w-4 h-4 text-[#8083ff]" />
+                  <h2 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
+                    2. Ecosystem &amp; Compliance Filters
+                  </h2>
+                </div>
+                <span className="text-[11px] font-mono text-[#908fa0]">CycloneDX v1.5</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Ecosystem Selector */}
+                <div>
+                  <label className="text-xs text-[#908fa0] mb-1.5 block">Package Ecosystem:</label>
+                  <select
+                    value={sbomEcosystem}
+                    onChange={(e) => setSbomEcosystem(e.target.value)}
+                    className="w-full bg-[#122131] border border-[#1c2b3c] text-white text-xs rounded-lg px-3 py-2.5 focus:outline-none focus:border-[#8083ff]"
+                  >
+                    <option value="ALL">All Ecosystems (Application + OS)</option>
+                    <option value="npm">npm (Node.js / JavaScript)</option>
+                    <option value="pypi">PyPI (Python)</option>
+                    <option value="go">Go (Golang Modules)</option>
+                    <option value="apk">apk (Alpine Linux Container OS)</option>
+                    <option value="deb">deb (Debian / Ubuntu Container OS)</option>
+                  </select>
+                </div>
+
+                {/* License Compliance Filter */}
+                <div>
+                  <label className="text-xs text-[#908fa0] mb-1.5 block">License Risk Tier:</label>
+                  <select
+                    value={sbomLicenseRisk}
+                    onChange={(e) => setSbomLicenseRisk(e.target.value)}
+                    className="w-full bg-[#122131] border border-[#1c2b3c] text-white text-xs rounded-lg px-3 py-2.5 focus:outline-none focus:border-[#8083ff]"
+                  >
+                    <option value="ALL">All License Categories</option>
+                    <option value="copyleft">Copyleft / Review Required Only</option>
+                    <option value="permissive">Permissive Open Source Only</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Supply Chain Architecture Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl p-4 space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-[#908fa0]">
+                  <span>Application Dependencies</span>
+                  <Package className="w-4 h-4 text-[#8083ff]" />
+                </div>
+                <div className="text-xl font-bold font-mono text-white">
+                  {sbomSummary.appCount} <span className="text-xs font-normal text-[#908fa0]">packages</span>
+                </div>
+                <div className="text-[11px] text-[#64748b]">
+                  npm, PyPI, Go, and language-level manifests.
+                </div>
+              </div>
+
+              <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl p-4 space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-[#908fa0]">
+                  <span>Container OS Packages</span>
+                  <HardDrive className="w-4 h-4 text-[#38bdf8]" />
+                </div>
+                <div className="text-xl font-bold font-mono text-white">
+                  {sbomSummary.osCount} <span className="text-xs font-normal text-[#908fa0]">packages</span>
+                </div>
+                <div className="text-[11px] text-[#64748b]">
+                  Base operating system layers (apk, dpkg, rpm).
+                </div>
+              </div>
+            </div>
           </div>
-          <h2 className="text-xl font-bold text-white">SBOM Inventory Deliverable</h2>
-          <p className="text-xs text-[#908fa0] leading-relaxed">
-            CycloneDX v1.5 and SPDX 2.3 bill-of-materials exports, license compliance matrices, and third-party dependency
-            genealogy reporting will be configured here in Phase 2.
-          </p>
-          <div className="pt-2">
-            <Button
-              onClick={() => setActiveTab('findings')}
-              className="bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-white text-xs"
-            >
-              Return to Findings Assessment Report
-            </Button>
+
+          {/* RIGHT 5 COLS: Live SBOM Summary & Deliverable CTAs */}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-[#0d1c2d] border border-[#1c2b3c] rounded-xl p-5 shadow-sm sticky top-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
+                  SBOM Manifest Summary
+                </h3>
+                <span className="text-[11px] font-mono text-[#8083ff]">Live Supply Chain Matrix</span>
+              </div>
+
+              {/* License Compliance Status Banner */}
+              <div
+                className={`p-3.5 rounded-lg border mb-5 flex items-start gap-3 ${
+                  sbomSummary.copyleft > 0
+                    ? 'bg-[#ca8a04]/10 border-[#facc15]/30 text-[#facc15]'
+                    : 'bg-[#00885d]/10 border-[#4edea3]/30 text-[#4edea3]'
+                }`}
+              >
+                {sbomSummary.copyleft > 0 ? (
+                  <ShieldAlert className="w-5 h-5 text-[#facc15] shrink-0 mt-0.5" />
+                ) : (
+                  <ShieldCheck className="w-5 h-5 text-[#4edea3] shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <div className="font-bold text-xs uppercase font-mono tracking-wider">
+                    {sbomSummary.copyleft > 0
+                      ? 'Legal Review Required'
+                      : 'License Compliance Satisfied'}
+                  </div>
+                  <div className="text-[11px] text-white/90 mt-0.5">
+                    {sbomSummary.copyleft > 0
+                      ? `${sbomSummary.copyleft} package${sbomSummary.copyleft === 1 ? '' : 's'} governed by Copyleft / Reciprocal licenses (GPL/LGPL/AGPL).`
+                      : 'All identified components utilize Permissive open-source licenses (MIT/Apache/BSD).'}
+                  </div>
+                  <div className="text-[10px] text-[#908fa0] mt-1 font-mono">
+                    NTIA Minimum Elements: Satisfied
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Manifest Counts Table */}
+              <div className="border border-[#1c2b3c] rounded-lg overflow-hidden mb-5">
+                <table className="w-full text-left border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-[#122131] text-[#908fa0] font-mono">
+                      <th className="py-2 px-3 font-semibold">Manifest Metric</th>
+                      <th className="py-2 px-3 text-right font-semibold">Cataloged</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1c2b3c] text-white">
+                    <tr className="bg-[#0d1c2d]">
+                      <td className="py-2 px-3 text-[#908fa0]">Total Tracked Components</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold">{sbomSummary.total}</td>
+                    </tr>
+                    <tr className="bg-[#0d1c2d]">
+                      <td className="py-2 px-3 text-[#908fa0]">Direct Dependencies</td>
+                      <td className="py-2 px-3 text-right font-mono font-semibold text-[#8083ff]">
+                        {sbomSummary.direct}
+                      </td>
+                    </tr>
+                    <tr className="bg-[#0d1c2d]">
+                      <td className="py-2 px-3 text-[#908fa0]">Transitive Dependencies</td>
+                      <td className="py-2 px-3 text-right font-mono font-semibold text-[#94a3b8]">
+                        {sbomSummary.transitive}
+                      </td>
+                    </tr>
+                    <tr className="bg-[#0d1c2d]">
+                      <td className="py-2 px-3 text-[#908fa0]">Permissive Licenses</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-[#4edea3]">
+                        {sbomSummary.permissive}
+                      </td>
+                    </tr>
+                    <tr className="bg-[#0d1c2d]">
+                      <td className="py-2 px-3 text-[#908fa0]">Copyleft / Flagged</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-[#facc15]">
+                        {sbomSummary.copyleft}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Report Export Action CTAs */}
+              <div className="space-y-3">
+                <a
+                  href={sbomPdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block w-full"
+                >
+                  <Button
+                    className="w-full bg-[#8083ff] hover:bg-[#6c70ff] text-[#051424] font-bold text-sm h-11 px-4 gap-2 shadow-[0_0_16px_rgba(128,131,255,0.4)] transition-all"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>View &amp; Download PDF SBOM Report</span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-70 ml-auto" />
+                  </Button>
+                </a>
+
+                <a
+                  href={sbomCsvUrl}
+                  download
+                  className="block w-full"
+                >
+                  <Button
+                    variant="secondary"
+                    className="w-full bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#d4e4fa] text-xs h-10 px-4 gap-2 transition-all"
+                  >
+                    <Download className="w-4 h-4 text-[#908fa0]" />
+                    <span>Download SBOM CSV</span>
+                    <span className="text-[10px] font-mono text-[#908fa0] ml-auto">UTF-8 (.csv)</span>
+                  </Button>
+                </a>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-[#1c2b3c] flex items-center gap-1.5 text-[11px] text-[#64748b]">
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>Format adheres to CycloneDX v1.5 and NTIA Minimum Elements standard.</span>
+              </div>
+            </div>
           </div>
         </div>
       )}

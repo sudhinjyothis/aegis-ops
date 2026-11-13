@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { resolveFindingCwe } from '@/lib/cwe';
 
 export interface FindingItem {
   id: string;
@@ -159,13 +160,14 @@ export function getFindingTelemetry(finding: FindingItem) {
   }
 
   if (toolId === 'opengrep') {
-    const cweMatch = finding.ruleId.match(/cwe-?\d+/i) || (finding.description || '').match(/CWE-\d+/i);
+    const cweInfo = resolveFindingCwe(finding);
     return {
-      badge: cweMatch ? cweMatch[0].toUpperCase() : 'CWE / SAST',
-      sub: 'AST Pattern',
-      color: 'text-[#4edea3] bg-[#00885d]/30 border-[#4edea3]/30',
+      badge: cweInfo.cweId,
+      sub: cweInfo.name,
+      color: 'text-[#4edea3] bg-[#00885d]/30 border-[#4edea3]/30 font-bold',
       cvss: null,
       epss: null,
+      cwe: cweInfo,
     };
   }
 
@@ -866,6 +868,11 @@ export function FindingsTriageClient({
                       <td className="py-2.5 px-3">
                         <div className="flex flex-col">
                           <div className="flex items-center gap-1.5 font-mono font-semibold text-[12px] text-[#d4e4fa]">
+                            {finding.toolId === 'opengrep' && (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#00885d]/20 text-[#4edea3] font-mono font-bold border border-[#4edea3]/30 shrink-0">
+                                {resolveFindingCwe(finding).cweId}
+                              </span>
+                            )}
                             <span className={isSelected ? 'text-[#c0c1ff]' : ''}>{finding.ruleId}</span>
                             {finding.severity === 'CRITICAL' && (
                               <span className="text-[10px] px-1 py-0.2 rounded bg-[#93000a] text-[#ffdad6] font-mono font-bold">
@@ -1163,6 +1170,39 @@ export function FindingsTriageClient({
                   </div>
                 </div>
               </div>
+
+              {/* SAST Weakness Classification / CWE Card */}
+              {selectedFinding.toolId === 'opengrep' && (() => {
+                const cweInfo = resolveFindingCwe(selectedFinding);
+                return (
+                  <div className="p-3.5 bg-[#010f1f] border-b border-[#1c2b3c] flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#4edea3]">
+                        <Code className="w-3.5 h-3.5 text-[#4edea3]" />
+                        <span className="font-semibold text-[#d4e4fa]">Weakness Classification (CWE)</span>
+                      </div>
+                      <a
+                        href={cweInfo.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-mono text-[#4edea3] hover:underline flex items-center gap-1"
+                      >
+                        <span>{cweInfo.cweId}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#0d1c2d] border border-[#1c2b3c] flex items-center justify-between">
+                      <div className="flex flex-col">
+                        <span className="font-mono font-bold text-xs text-[#d4e4fa]">{cweInfo.cweId}</span>
+                        <span className="text-[11px] text-[#908fa0]">{cweInfo.name}</span>
+                      </div>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#00885d]/20 text-[#4edea3] border border-[#4edea3]/30 font-semibold">
+                        MITRE Taxonomy
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Threat Intelligence / EPSS & CVSS Metric Card */}
               {(selectedFinding.cveId || findingTelemetry?.cvss || findingTelemetry?.epss || selectedFinding.ruleId.startsWith('CVE-')) && (

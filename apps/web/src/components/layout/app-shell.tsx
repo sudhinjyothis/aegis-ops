@@ -7,6 +7,10 @@ import { Sidebar } from './sidebar';
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAuthPage = pathname === '/login' || pathname === '/change-password';
+  const isStandalonePage =
+    isAuthPage ||
+    pathname?.startsWith('/reports/findings/pdf') ||
+    pathname?.startsWith('/reports/sbom/pdf');
 
   useEffect(() => {
     // 1. Detect browser Back-Forward cache (bfcache) restoration
@@ -35,9 +39,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, isAuthPage]);
 
-  if (isAuthPage) {
+  if (isStandalonePage) {
     return (
-      <main className="min-h-screen w-full bg-[#051424] text-[#d4e4fa] flex flex-col justify-center">
+      <main className="min-h-screen w-full bg-[#051424] text-[#d4e4fa]">
         {children}
       </main>
     );

@@ -9,9 +9,10 @@ export const dynamic = 'force-dynamic';
 export default async function ReportsPage() {
   let serializedProjects: any[] = [];
   let serializedMetrics: any[] = [];
+  let serializedSbomMetrics: any[] = [];
 
   try {
-    const [rawProjects, rawFindings] = await Promise.all([
+    const [rawProjects, rawFindings, rawSbom] = await Promise.all([
       db.query.projects.findMany({
         orderBy: [desc(schema.projects.updatedAt)],
       }),
@@ -23,6 +24,17 @@ export default async function ReportsPage() {
           severity: true,
           status: true,
           epssScore: true,
+        },
+        limit: 10000,
+      }),
+      db.query.sbomComponents.findMany({
+        columns: {
+          id: true,
+          projectId: true,
+          ecosystem: true,
+          isDirect: true,
+          license: true,
+          licenseRisk: true,
         },
         limit: 10000,
       }),
@@ -43,6 +55,15 @@ export default async function ReportsPage() {
       status: f.status,
       epssScore: f.epssScore ? String(f.epssScore) : null,
     }));
+
+    serializedSbomMetrics = rawSbom.map((c) => ({
+      id: c.id,
+      projectId: c.projectId,
+      ecosystem: c.ecosystem,
+      isDirect: c.isDirect,
+      license: c.license,
+      licenseRisk: c.licenseRisk,
+    }));
   } catch (err) {
     console.error('Failed to load reports page data:', err);
   }
@@ -51,15 +72,15 @@ export default async function ReportsPage() {
     <div className="flex-1 flex flex-col">
       <Header
         title="Security Reports & Deliverables"
-        subtitle="Generate customized audit-ready PDF assessments and downloadable CSV datasets across opted-in scanners"
+        subtitle="Generate customized audit-ready PDF assessments and downloadable CSV datasets across opted-in scanners and SBOM manifests"
       />
       <div className="p-6 w-full max-w-[1600px] mx-auto">
         <ReportsDashboardClient
           projects={serializedProjects}
           findingsMetrics={serializedMetrics}
+          sbomMetrics={serializedSbomMetrics}
         />
       </div>
     </div>
   );
 }
-

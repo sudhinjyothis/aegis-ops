@@ -115,11 +115,34 @@ export class SarifNormalizer {
         // Determine unified severity
         const severity = this.mapSeverity(res.level, ruleMeta, toolId);
 
-        // Extract CVE identifier if present in rule or message
+        // Extract CVE or CWE identifier if present in rule or message
         let cveId: string | null = null;
         const cveMatch = ruleId.match(/CVE-\d{4}-\d+/i) || (description || '').match(/CVE-\d{4}-\d+/i);
         if (cveMatch) {
           cveId = cveMatch[0].toUpperCase();
+        } else {
+          // Extract CWE if present in rule properties, tags, or message
+          const rawRuleProps = (ruleMeta?.properties || {}) as Record<string, any>;
+          const rawProps = (res.properties || {}) as Record<string, any>;
+          const rawCwe = rawRuleProps.cwe || rawProps.cwe;
+          if (rawCwe) {
+            const cweStr = Array.isArray(rawCwe) ? rawCwe[0] : String(rawCwe);
+            const m = cweStr.match(/CWE-\d+/i);
+            if (m) cveId = m[0].toUpperCase();
+          }
+          if (!cveId && Array.isArray(rawRuleProps.tags)) {
+            for (const t of rawRuleProps.tags) {
+              const m = String(t).match(/CWE-\d+/i);
+              if (m) {
+                cveId = m[0].toUpperCase();
+                break;
+              }
+            }
+          }
+          if (!cveId) {
+            const m = ruleId.match(/CWE-\d+/i) || (description || '').match(/CWE-\d+/i);
+            if (m) cveId = m[0].toUpperCase();
+          }
         }
 
         // Extract native CVSS score if present in SARIF properties
@@ -150,7 +173,10 @@ export class SarifNormalizer {
           snippet,
           fingerprint,
           status: 'OPEN',
-          rawSarif: res as unknown as Record<string, unknown>,
+          rawSarif: {
+            ...(res as unknown as Record<string, unknown>),
+            ruleProperties: rawRuleProps,
+          },
           cveId,
           cvssScore,
         });

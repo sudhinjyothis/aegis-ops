@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { Printer, Download, ArrowLeft, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Download, ArrowLeft, ShieldCheck, ShieldAlert, FileDown, Printer, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface PdfPrintToolbarProps {
@@ -20,6 +20,85 @@ export function PdfPrintToolbar({
   findingsCount,
   csvExportUrl,
 }: PdfPrintToolbarProps) {
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    setIsGeneratingPdf(true);
+    const originalScrollY = window.scrollY;
+
+    try {
+      const { default: html2canvas } = await import('html2canvas');
+      const { default: jsPDF } = await import('jspdf');
+
+      // Scroll to top to ensure clean coordinate mapping
+      window.scrollTo(0, 0);
+
+      // Query all distinct report pages
+      const pageElements = Array.from(
+        document.querySelectorAll<HTMLElement>('.pdf-page')
+      );
+
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+      });
+      const pdfWidth = 210;
+      const pdfHeight = 297;
+
+      if (pageElements.length > 0) {
+        // Render each page individually to stay well within canvas memory boundaries
+        for (let i = 0; i < pageElements.length; i++) {
+          const pageEl = pageElements[i];
+          if (i > 0) {
+            pdf.addPage('a4', 'portrait');
+          }
+
+          const canvas = await html2canvas(pageEl, {
+            scale: 2,
+            useCORS: true,
+            logging: false,
+            backgroundColor: '#ffffff',
+          });
+
+          const imgData = canvas.toDataURL('image/jpeg', 0.95);
+          pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+        }
+      } else {
+        // Fallback for single printable container
+        const reportElement = document.getElementById('report-printable-area');
+        if (!reportElement) {
+          window.print();
+          return;
+        }
+
+        const canvas = await html2canvas(reportElement, {
+          scale: 1.5,
+          useCORS: true,
+          logging: false,
+          backgroundColor: '#ffffff',
+        });
+
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+      }
+
+      const cleanProject = projectName.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const filename = `aegisops-security-assessment-${cleanProject}-${dateStr}.pdf`;
+
+      pdf.save(filename);
+    } catch (err) {
+      console.error('Direct PDF download error:', err);
+      // Fallback to browser print if canvas fails
+      window.print();
+    } finally {
+      window.scrollTo(0, originalScrollY);
+      setIsGeneratingPdf(false);
+    }
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -78,15 +157,36 @@ export function PdfPrintToolbar({
 
           <Button
             onClick={handlePrint}
+            variant="secondary"
             size="sm"
-            className="bg-[#8083ff] hover:bg-[#6c70ff] text-[#051424] font-semibold text-[12px] h-8 px-4 gap-1.5 shadow-[0_0_12px_rgba(128,131,255,0.4)]"
+            className="bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#908fa0] hover:text-[#d4e4fa] text-[12px] h-8 px-3 gap-1.5"
+            title="Open browser print dialog"
           >
-            <Printer className="w-3.5 h-3.5 fill-current" />
-            <span>Save as PDF / Print</span>
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print Dialog</span>
+          </Button>
+
+          {/* Primary 1-Click PDF Download Button */}
+          <Button
+            onClick={handleDownloadPdf}
+            disabled={isGeneratingPdf}
+            size="sm"
+            className="bg-[#8083ff] hover:bg-[#6c70ff] text-[#051424] font-bold text-[12px] h-8 px-4 gap-1.5 shadow-[0_0_12px_rgba(128,131,255,0.4)] disabled:opacity-70 transition-all cursor-pointer"
+          >
+            {isGeneratingPdf ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Generating PDF...</span>
+              </>
+            ) : (
+              <>
+                <FileDown className="w-3.5 h-3.5 fill-current" />
+                <span>Download PDF Report</span>
+              </>
+            )}
           </Button>
         </div>
       </div>
     </div>
   );
 }
-

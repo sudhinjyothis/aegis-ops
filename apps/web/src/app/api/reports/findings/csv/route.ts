@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db, schema } from '@aegisops/db';
 import { eq, and, inArray, desc, gte } from 'drizzle-orm';
 import type { SeverityLevel, FindingStatus, SupportedTool } from '@aegisops/db';
+import { resolveFindingCwe } from '@/lib/cwe';
 
 export const dynamic = 'force-dynamic';
 
@@ -135,7 +136,7 @@ export async function GET(request: Request) {
         escapeCsv(f.severity),
         escapeCsv(f.ruleId),
         escapeCsv(f.ruleName || ''),
-        escapeCsv(f.cveId || ''),
+        escapeCsv(f.cveId || (f.toolId === 'opengrep' ? resolveFindingCwe(f).cweId : '')),
         escapeCsv(f.cvssScore !== null ? String(f.cvssScore) : ''),
         escapeCsv(epssPct),
         escapeCsv(f.epssScore !== null ? String(f.epssScore) : ''),
