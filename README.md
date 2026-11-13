@@ -13,12 +13,7 @@ AegisOps is a self-hosted vulnerability management and ASPM platform. It orchest
 
 ## Why AegisOps?
 
-Most vulnerability management platforms suffer from two recurring issues:
-
-1. **High cost**: Per-seat or per-contributor pricing that scales poorly as engineering teams grow.
-2. **Insecure runner requirements**: Many CI/CD scanners require mounting `/var/run/docker.sock` or running privileged Docker-in-Docker (DinD), creating host escape and privilege escalation risks.
-
-AegisOps solves this by running pre-compiled scanner binaries directly inside unprivileged worker containers. No Docker socket is exposed, no privileged capabilities are required, and all scan outputs are normalized to OASIS SARIF v2.1.0 for consistent deduplication and triage.
+Built for open-source maintainers and solo developers, AegisOps lets you run industry-standard open-source security scanners without enterprise price tags or messy shell scripts. It executes pre-compiled scanner binaries inside unprivileged worker containers and normalizes all outputs to OASIS SARIF v2.1.0 for clean, unified triage.
 
 ---
 
