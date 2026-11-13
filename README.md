@@ -139,12 +139,6 @@ Run database migrations:
 docker compose exec aegisops-web npm run db:migrate
 ```
 
-Optionally seed sample data for local testing:
-
-```bash
-docker compose exec aegisops-web npm run --workspace=packages/db seed
-```
-
 ### 5. Access the web interface
 
 - **HTTPS**: `https://localhost` (or your host IP)
