@@ -20,6 +20,7 @@ RUN npm install --frozen-lockfile || npm install
 FROM base AS builder
 WORKDIR /app
 
+ARG CACHEBUST=1
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 

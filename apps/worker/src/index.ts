@@ -3,6 +3,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { boss, QUEUE_NAME } from './boss';
 import { handleScanJob, type ScanJobPayload } from './handlers/scan-job-handler';
+import { handleDastScanJob, type DastScanPayload } from './handlers/dast-scan-handler';
 import { handleEngineUpdateJob, type EngineUpdateJobData } from './jobs/engine-update';
 import { VulnerabilityEnricher } from './jobs/enrichment';
 import { LicenseEnrichmentJob } from './jobs/license-enrichment';
@@ -107,6 +108,12 @@ async function startWorker() {
   await boss.work<ScanJobPayload>(QUEUE_NAME, async (job) => {
     console.log(`[Worker] Received job ${job.id} for project ${job.data.projectId}`);
     await handleScanJob(job.data);
+  });
+
+  // Register dedicated DAST scan job handler
+  await boss.work<DastScanPayload>('dast-scans', async (job) => {
+    console.log(`[Worker] Received DAST job ${job.id} for target ${job.data.targetUrl}`);
+    await handleDastScanJob(job.data);
   });
 
   // Register engine-update job handler (single-concurrency to prevent race conditions)

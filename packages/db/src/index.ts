@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema';
 import { eq, and, sql } from 'drizzle-orm';
+export { eq, and, or, desc, asc, sql } from 'drizzle-orm';
 import type { NewFinding } from './schema/findings';
 import { hashPassword } from './auth';
 

@@ -39,14 +39,18 @@ export async function PATCH(
     if (config !== undefined) updateData.config = config;
 
     const [updated] = await db
-      .update(schema.projectIntegrations)
-      .set(updateData)
-      .where(
-        and(
-          eq(schema.projectIntegrations.projectId, params.id),
-          eq(schema.projectIntegrations.toolId, toolId)
-        )
-      )
+      .insert(schema.projectIntegrations)
+      .values({
+        projectId: params.id,
+        toolId,
+        enabled: typeof enabled === 'boolean' ? enabled : false,
+        config: config || {},
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [schema.projectIntegrations.projectId, schema.projectIntegrations.toolId],
+        set: updateData,
+      })
       .returning();
 
     return NextResponse.json({ success: true, data: updated });

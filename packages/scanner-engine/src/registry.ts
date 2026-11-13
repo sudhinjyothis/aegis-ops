@@ -3,6 +3,7 @@ import { GitleaksPlugin } from './plugins/gitleaks';
 import { TrivyPlugin } from './plugins/trivy';
 import { OpengrepPlugin } from './plugins/opengrep';
 import { CheckovPlugin } from './plugins/checkov';
+import { ContainerPlugin } from './plugins/container';
 import { NucleiPlugin } from './plugins/nuclei';
 
 export class ScannerRegistry {
@@ -11,6 +12,7 @@ export class ScannerRegistry {
     ['trivy', new TrivyPlugin()],
     ['opengrep', new OpengrepPlugin()],
     ['checkov', new CheckovPlugin()],
+    ['container', new ContainerPlugin()],
     ['nuclei', new NucleiPlugin()],
   ]);
 

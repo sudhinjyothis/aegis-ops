@@ -461,15 +461,33 @@ export function FindingsTriageClient({
             <span>Download SARIF</span>
           </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            className="bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#d4e4fa] text-[12px] h-8 gap-1.5"
-            onClick={() => window.print()}
+          <a
+            href={`/api/reports/findings/csv?projectId=${selectedProjectId !== 'ALL' ? selectedProjectId : 'all'}`}
+            download
           >
-            <FileText className="w-3.5 h-3.5 text-[#908fa0]" />
-            <span>Export PDF Report</span>
-          </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#d4e4fa] text-[12px] h-8 gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5 text-[#908fa0]" />
+              <span>Export CSV</span>
+            </Button>
+          </a>
+
+          <Link
+            href={`/reports/findings/pdf?projectId=${selectedProjectId !== 'ALL' ? selectedProjectId : 'all'}`}
+            target="_blank"
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              className="bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#d4e4fa] text-[12px] h-8 gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#8083ff]" />
+              <span>Generate PDF Report</span>
+            </Button>
+          </Link>
 
           <Link href="/projects">
             <Button

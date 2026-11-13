@@ -130,6 +130,48 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
       }
     }
 
+    // 3c. Pre-scan Container Image Resolution & Docker Build:
+    // If scanning container images:
+    // - If an image repository is specified (or source === 'registry'), skip local build and scan registry image directly.
+    // - Else, check if the repository contains a container build file (Dockerfile), build it locally via Docker, and scan it.
+    let localBuiltImageTag: string | null = null;
+    let targetImageTag: string = '';
+
+    if (toolId === 'container') {
+      const containerConfig = ((integration?.config || {}) as Record<string, any>);
+      const imageRepo = (containerConfig.imageRepo || containerConfig.imageTag || '').trim();
+      const dockerfilePath = containerConfig.dockerfilePath || 'Dockerfile';
+      const buildContext = containerConfig.buildContext || '.';
+      const isRegistryExplicit = containerConfig.source === 'registry';
+
+      if (imageRepo && (isRegistryExplicit || containerConfig.skipBuildIfRepoSet !== false)) {
+        console.log(`[Worker] Container image repository specified: "${imageRepo}". Skipping local Docker build and scanning registry image directly...`);
+        targetImageTag = imageRepo;
+      } else {
+        const fullDockerfilePath = path.join(targetDir, dockerfilePath);
+        const hasDockerfile = await fs.stat(fullDockerfilePath).then(() => true).catch(() => false);
+
+        if (hasDockerfile) {
+          const generatedTag = `aegisops-scan-${scanJobId}:latest`;
+          console.log(`[Worker] Detected container build file at "${dockerfilePath}". Building image "${generatedTag}"...`);
+          const contextPath = path.join(targetDir, buildContext);
+          await execFileAsync('docker', ['build', '-t', generatedTag, '-f', fullDockerfilePath, contextPath], {
+            timeout: 300000,
+          });
+          console.log(`[Worker] Local Docker build completed successfully: ${generatedTag}`);
+          targetImageTag = generatedTag;
+          localBuiltImageTag = generatedTag;
+        } else if (imageRepo) {
+          console.log(`[Worker] No Dockerfile found at "${dockerfilePath}", falling back to registry image: "${imageRepo}"...`);
+          targetImageTag = imageRepo;
+        } else {
+          throw new Error(
+            `Container Image Scanning failed: No container build file found at "${dockerfilePath}", and no container image repository is configured in Repository Settings.`
+          );
+        }
+      }
+    }
+
     // 4. Resolve scanner plugin from registry
     const plugin = ScannerRegistry.get(toolId);
     if (!plugin) {
@@ -142,7 +184,10 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
       projectId,
       scanJobId,
       repoDir: targetDir,
-      config: integration?.config,
+      config: {
+        ...(integration?.config || {}),
+        targetImageTag,
+      },
       timeoutMs: 300000,
     });
 
@@ -458,7 +503,16 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
       })
       .where(eq(schema.scanJobs.id, scanJobId));
   } finally {
-    // 8. Always clean up cloned repository directory
+    // 8. Clean up locally built temporary scan image
+    if (localBuiltImageTag) {
+      try {
+        await execFileAsync('docker', ['rmi', '-f', localBuiltImageTag]);
+      } catch {
+        // non-blocking cleanup
+      }
+    }
+
+    // 9. Always clean up cloned repository directory
     try {
       await fs.rm(targetDir, { recursive: true, force: true });
     } catch (cleanupErr) {

@@ -64,6 +64,8 @@ services:
       CHECKOV_BINARY_PATH: ${CHECKOV_BINARY_PATH:-/usr/local/bin/checkov}
       NUCLEI_BINARY_PATH: ${NUCLEI_BINARY_PATH:-/usr/local/bin/nuclei}
       SCANNER_WORK_DIR: ${SCANNER_WORK_DIR:-/tmp/aegisops-scans}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       aegisops-db:
         condition: service_healthy

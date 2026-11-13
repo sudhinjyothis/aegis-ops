@@ -60,6 +60,15 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
     [trivyIntegration]
   );
 
+  const containerIntegration = useMemo(
+    () => initialIntegrations.find((item) => item.toolId === 'container' || item.toolId === 'grype'),
+    [initialIntegrations]
+  );
+  const containerConfig = useMemo(
+    () => ((containerIntegration?.config || {}) as Record<string, any>),
+    [containerIntegration]
+  );
+
   const initialMap = useMemo(() => {
     const map: Record<string, boolean> = {
       gitleaks: true,
@@ -67,10 +76,13 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       opengrep: false,
       checkov: false,
       container: false,
-      nuclei: false,
     };
     initialIntegrations.forEach((item) => {
-      map[item.toolId] = item.enabled;
+      if (item.toolId === 'grype') {
+        map.container = item.enabled;
+      } else {
+        map[item.toolId] = item.enabled;
+      }
     });
     return map;
   }, [initialIntegrations]);
@@ -105,14 +117,11 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
     },
     container: {
       enabled: initialMap.container ?? false,
-      imageTag: `${project.name || 'app'}:latest`,
-      layerCaching: true,
-      isEditingTag: false,
-    },
-    nuclei: {
-      enabled: initialMap.nuclei ?? false,
-      targetUrl: project.repoUrl ? `${project.repoUrl.replace(/\.git$/, '')}` : 'https://api.internal',
-      rateLimit: 150,
+      source: (containerConfig.source as 'auto' | 'dockerfile' | 'registry') || 'auto',
+      dockerfilePath: (containerConfig.dockerfilePath as string) || 'Dockerfile',
+      buildContext: (containerConfig.buildContext as string) || '.',
+      imageRepo: (containerConfig.imageRepo as string) || (containerConfig.imageTag as string) || '',
+      skipBuildIfRepoSet: containerConfig.skipBuildIfRepoSet !== undefined ? Boolean(containerConfig.skipBuildIfRepoSet) : true,
     },
   });
 
@@ -128,7 +137,6 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
     if (scanners.opengrep.enabled) count++;
     if (scanners.checkov.enabled) count++;
     if (scanners.container.enabled) count++;
-    if (scanners.nuclei.enabled) count++;
     return count;
   }, [scanners]);
 
@@ -138,8 +146,7 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       `trivy[${scanners.trivy.enabled ? 'on' : 'off'}]`,
       `opengrep[${scanners.opengrep.enabled ? 'on' : 'off'}]`,
       `checkov[${scanners.checkov.enabled ? 'on' : 'off'}]`,
-      `grype[${scanners.container.enabled ? 'on' : 'off'}]`,
-      `nuclei[${scanners.nuclei.enabled ? 'on' : 'off'}]`,
+      `container[${scanners.container.enabled ? 'on' : 'off'}]`,
     ];
     return `version: "1.8" | scanners: ${list.join(', ')}`;
   }, [scanners]);
@@ -148,15 +155,14 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
   const coveragePercent = useMemo(() => {
     let pct = 0;
     if (scanners.gitleaks.enabled) pct += 35;
-    if (scanners.trivy.enabled) pct += 40;
+    if (scanners.trivy.enabled) pct += 35;
+    if (scanners.container.enabled) pct += 15;
     if (scanners.opengrep.enabled) pct += 10;
     if (scanners.checkov.enabled) pct += 5;
-    if (scanners.container.enabled) pct += 5;
-    if (scanners.nuclei.enabled) pct += 5;
     return Math.min(100, pct);
   }, [scanners]);
 
-  const toggleScanner = (toolKey: 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'container' | 'nuclei') => {
+  const toggleScanner = (toolKey: 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'container') => {
     setScanners((prev) => ({
       ...prev,
       [toolKey]: {
@@ -228,14 +234,11 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       },
       container: {
         enabled: initialMap.container ?? false,
-        imageTag: `${project.name || 'app'}:latest`,
-        layerCaching: true,
-        isEditingTag: false,
-      },
-      nuclei: {
-        enabled: initialMap.nuclei ?? false,
-        targetUrl: project.repoUrl ? `${project.repoUrl.replace(/\.git$/, '')}` : 'https://api.internal',
-        rateLimit: 150,
+        source: (containerConfig.source as 'auto' | 'dockerfile' | 'registry') || 'auto',
+        dockerfilePath: (containerConfig.dockerfilePath as string) || 'Dockerfile',
+        buildContext: (containerConfig.buildContext as string) || '.',
+        imageRepo: (containerConfig.imageRepo as string) || (containerConfig.imageTag as string) || '',
+        skipBuildIfRepoSet: containerConfig.skipBuildIfRepoSet !== undefined ? Boolean(containerConfig.skipBuildIfRepoSet) : true,
       },
     });
     setHasChanges(false);
@@ -244,14 +247,14 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const toolKeys = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'container', 'nuclei'] as const;
+      const toolKeys = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'container'] as const;
       await Promise.all(
         toolKeys.map((tool) =>
           fetch(`/api/projects/${project.id}/integrations`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              toolId: tool === 'container' ? 'grype' : tool,
+              toolId: tool,
               enabled: (scanners as any)[tool].enabled,
               config: (scanners as any)[tool],
             }),
@@ -900,7 +903,7 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
           </div>
         </div>
 
-        {/* CARD 5: CONTAINER (GRYPE / TRIVY IMAGE) */}
+        {/* CARD 5: TRIVY CONTAINER & IMAGE SCANNER */}
         <div
           className={`rounded-lg bg-[#0d1c2d] border transition-all duration-200 flex flex-col justify-between ${
             scanners.container.enabled
@@ -913,13 +916,13 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
             <div className="p-4 flex items-start justify-between bg-[#122131]/60 border-b border-[#1c2b3c]">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-[#273647] flex items-center justify-center text-[#908fa0]">
-                  <Box className="w-5 h-5 text-[#908fa0]" />
+                  <Box className="w-5 h-5 text-[#8083ff]" />
                 </div>
                 <div className="flex flex-col">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-sans text-[15px] font-bold text-[#d4e4fa]">Grype / Trivy Image</span>
+                    <span className="font-sans text-[15px] font-bold text-[#d4e4fa]">Trivy Container Image</span>
                     <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#273647] text-[#908fa0]">
-                      v0.77
+                      v0.58
                     </span>
                   </div>
                   <span className="font-mono text-[11px] text-[#908fa0] font-medium">
@@ -947,147 +950,144 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
             {/* Body */}
             <div className="p-4 flex flex-col gap-3.5">
               <p className="font-sans text-[12px] text-[#c7c4d7] leading-relaxed">
-                Scans base container layers, OS packages, and packaged binaries for zero-day vulnerabilities inside OCI images.
+                Scan container images for OS vulnerabilities, binary CVEs, and layer configurations. Supports local Dockerfile builds or remote registry images.
               </p>
 
-              {/* Image Target Input */}
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
-                    Image Tag Target
-                  </label>
-                  <span className="font-mono text-[10px] px-1.5 rounded bg-[#273647] text-[#c7c4d7]">
-                    OCI Registry
-                  </span>
-                </div>
-                <div className="flex items-center bg-[#010f1f] border border-[#1c2b3c] rounded px-3 py-1.5">
-                  <input
-                    type="text"
-                    value={scanners.container.imageTag}
-                    onChange={(e) => {
-                      setScanners((prev) => ({
-                        ...prev,
-                        container: { ...prev.container, imageTag: e.target.value },
-                      }));
-                      setHasChanges(true);
-                    }}
-                    className="bg-transparent text-[#d4e4fa] font-mono text-[11px] w-full focus:outline-none"
-                  />
-                  <Edit2 className="w-3.5 h-3.5 text-[#908fa0] ml-1.5 shrink-0" />
-                </div>
-              </div>
-
-              {/* Layer Caching */}
-              <div className="flex items-center justify-between p-2 rounded bg-[#1c2b3c]/60 border border-[#1c2b3c]">
-                <span className="font-sans text-[12px] text-[#d4e4fa]">OCI Layer Caching</span>
-                <span className="font-mono text-[11px] text-[#4edea3] font-medium">Enabled (Redis L2)</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="px-4 py-2 bg-[#010f1f] border-t border-[#1c2b3c] flex items-center justify-between font-mono text-[11px] text-[#908fa0]">
-            <span className="flex items-center gap-1 text-[#c7c4d7]">
-              <Box className="w-3 h-3 text-[#c0c1ff]" /> Rootfs &amp; OCI layers
-            </span>
-            <span className="text-[#908fa0]">Syft / Grype AST</span>
-          </div>
-        </div>
-
-        {/* CARD 6: NUCLEI ENGINE */}
-        <div
-          className={`rounded-lg bg-[#0d1c2d] border transition-all duration-200 flex flex-col justify-between ${
-            scanners.nuclei.enabled
-              ? 'border-[#8083ff]/40 shadow-[0_0_16px_rgba(128,131,255,0.12)]'
-              : 'border-[#1c2b3c] opacity-80 hover:opacity-100'
-          }`}
-        >
-          <div>
-            {/* Header */}
-            <div className="p-4 flex items-start justify-between bg-[#122131]/60 border-b border-[#1c2b3c]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-[#273647] flex items-center justify-center text-[#908fa0]">
-                  <Flame className="w-5 h-5 text-[#908fa0]" />
-                </div>
-                <div className="flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-sans text-[15px] font-bold text-[#d4e4fa]">Nuclei Engine</span>
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#273647] text-[#908fa0]">
-                      v3.1.2
-                    </span>
-                  </div>
-                  <span className="font-mono text-[11px] text-[#908fa0] font-medium">
-                    {scanners.nuclei.enabled ? 'ACTIVE GATE' : 'DISABLED'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Toggle switch */}
-              <button
-                type="button"
-                onClick={() => toggleScanner('nuclei')}
-                className={`w-10 h-5 rounded-full transition-colors relative p-0.5 ${
-                  scanners.nuclei.enabled ? 'bg-[#8083ff] shadow-[0_0_8px_rgba(99,102,241,0.5)]' : 'bg-[#273647]'
-                }`}
-              >
-                <div
-                  className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                    scanners.nuclei.enabled ? 'translate-x-5 bg-[#0d0096]' : 'translate-x-0 bg-[#908fa0]'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-4 flex flex-col gap-3.5">
-              <p className="font-sans text-[12px] text-[#c7c4d7] leading-relaxed">
-                Community-powered template-based vulnerability scanner for live ephemeral staging APIs and endpoints.
-              </p>
-
-              {/* Staging URL Input */}
-              <div className="flex flex-col gap-1">
-                <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
-                  Staging Target URL
-                </label>
-                <div className="flex items-center bg-[#010f1f] border border-[#1c2b3c] rounded px-3 py-1.5">
-                  <input
-                    type="text"
-                    value={scanners.nuclei.targetUrl}
-                    onChange={(e) => {
-                      setScanners((prev) => ({
-                        ...prev,
-                        nuclei: { ...prev.nuclei, targetUrl: e.target.value },
-                      }));
-                      setHasChanges(true);
-                    }}
-                    className="bg-transparent text-[#d4e4fa] font-mono text-[11px] w-full focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Rate Limit Slider */}
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between font-mono text-[11px]">
-                  <span className="text-[#908fa0] uppercase tracking-wider text-[10px]">Rate Limit</span>
-                  <span className="text-[#c0c1ff] font-bold">{scanners.nuclei.rateLimit} req/sec</span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="500"
-                  value={scanners.nuclei.rateLimit}
-                  onChange={(e) => {
+              {/* Mode Selector Tabs */}
+              <div className="flex rounded-lg bg-[#010f1f] p-1 border border-[#1c2b3c]">
+                <button
+                  type="button"
+                  onClick={() => {
                     setScanners((prev) => ({
                       ...prev,
-                      nuclei: { ...prev.nuclei, rateLimit: Number(e.target.value) },
+                      container: { ...prev.container, source: 'dockerfile' },
                     }));
                     setHasChanges(true);
                   }}
-                  className="w-full h-1.5 bg-[#273647] rounded-lg appearance-none cursor-pointer accent-[#8083ff]"
-                />
-                <span className="font-sans text-[10px] text-[#908fa0] text-right">
-                  OWASP API-Top 10 profile
-                </span>
+                  className={`flex-1 py-1 px-2 rounded font-sans text-[11px] font-medium transition-colors ${
+                    scanners.container.source !== 'registry'
+                      ? 'bg-[#122131] text-[#8083ff] shadow-sm'
+                      : 'text-[#908fa0] hover:text-[#d4e4fa]'
+                  }`}
+                >
+                  Repo Dockerfile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScanners((prev) => ({
+                      ...prev,
+                      container: { ...prev.container, source: 'registry' },
+                    }));
+                    setHasChanges(true);
+                  }}
+                  className={`flex-1 py-1 px-2 rounded font-sans text-[11px] font-medium transition-colors ${
+                    scanners.container.source === 'registry'
+                      ? 'bg-[#122131] text-[#8083ff] shadow-sm'
+                      : 'text-[#908fa0] hover:text-[#d4e4fa]'
+                  }`}
+                >
+                  Remote Registry Image
+                </button>
+              </div>
+
+              {/* Conditional Inputs */}
+              {scanners.container.source !== 'registry' ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                        Dockerfile Path
+                      </label>
+                      <input
+                        type="text"
+                        value={scanners.container.dockerfilePath}
+                        onChange={(e) => {
+                          setScanners((prev) => ({
+                            ...prev,
+                            container: { ...prev.container, dockerfilePath: e.target.value },
+                          }));
+                          setHasChanges(true);
+                        }}
+                        placeholder="Dockerfile"
+                        className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                        Build Context
+                      </label>
+                      <input
+                        type="text"
+                        value={scanners.container.buildContext}
+                        onChange={(e) => {
+                          setScanners((prev) => ({
+                            ...prev,
+                            container: { ...prev.container, buildContext: e.target.value },
+                          }));
+                          setHasChanges(true);
+                        }}
+                        placeholder="."
+                        className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                        Registry Override (Optional)
+                      </label>
+                      <span className="font-mono text-[9px] text-[#4edea3]">Skips build if set</span>
+                    </div>
+                    <input
+                      type="text"
+                      value={scanners.container.imageRepo}
+                      onChange={(e) => {
+                        setScanners((prev) => ({
+                          ...prev,
+                          container: { ...prev.container, imageRepo: e.target.value },
+                        }));
+                        setHasChanges(true);
+                      }}
+                      placeholder="e.g. docker.io/myorg/myapp:latest"
+                      className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                    Container Image Tag / URI
+                  </label>
+                  <input
+                    type="text"
+                    value={scanners.container.imageRepo}
+                    onChange={(e) => {
+                      setScanners((prev) => ({
+                        ...prev,
+                        container: { ...prev.container, imageRepo: e.target.value },
+                      }));
+                      setHasChanges(true);
+                    }}
+                    placeholder="e.g. docker.io/library/nginx:alpine or ghcr.io/org/app:v1"
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                  />
+                </div>
+              )}
+
+              {/* Execution Mode Plan Indicator */}
+              <div className="p-2.5 rounded bg-[#1c2b3c]/50 border border-[#1c2b3c] flex items-center justify-between">
+                <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">Pipeline Action:</span>
+                {scanners.container.imageRepo.trim() ? (
+                  <span className="font-mono text-[11px] text-[#4edea3] font-medium flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#4edea3]" /> Skip build &amp; scan remote image
+                  </span>
+                ) : (
+                  <span className="font-mono text-[11px] text-[#8083ff] font-medium flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-[#8083ff]" /> Build Dockerfile &amp; scan local image
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -1095,9 +1095,9 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
           {/* Footer */}
           <div className="px-4 py-2 bg-[#010f1f] border-t border-[#1c2b3c] flex items-center justify-between font-mono text-[11px] text-[#908fa0]">
             <span className="flex items-center gap-1 text-[#c7c4d7]">
-              <Flame className="w-3 h-3 text-[#ffb4ab]" /> DAST Dynamic Target
+              <Box className="w-3 h-3 text-[#8083ff]" /> Container &amp; OCI Security
             </span>
-            <span className="text-[#908fa0]">ProjectDiscovery</span>
+            <span className="text-[#908fa0]">Trivy Engine</span>
           </div>
         </div>
       </div>
@@ -1243,9 +1243,9 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-[#908fa0]">
                 <span className="w-2 h-2 rounded-full bg-[#273647] inline-block"></span>
-                SAST / IaC / DAST
+                SAST / IaC / Container
               </span>
-              <span className="text-[#908fa0]">25% (unconfigured)</span>
+              <span className="text-[#908fa0]">25%</span>
             </div>
           </div>
         </div>

@@ -7,7 +7,7 @@ Open-source, self-hosted DevSecOps orchestration and vulnerability management pl
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue)](https://www.typescriptlang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791)](https://www.postgresql.org/)
 
-AegisOps is a self-hosted alternative to commercial vulnerability management and ASPM platforms (such as Snyk or GitHub Advanced Security). It orchestrates security tools across secret detection, static code analysis (SAST), software composition analysis (SCA), container scanning, and infrastructure-as-code (IaC) into a single SARIF v2.1.0 database.
+AegisOps is a self-hosted vulnerability management and ASPM platform. It orchestrates security tools across secret detection, static code analysis (SAST), software composition analysis (SCA), container scanning, and infrastructure-as-code (IaC) into a single SARIF v2.1.0 database.
 
 ---
 

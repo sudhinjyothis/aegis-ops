@@ -1,6 +1,6 @@
-export type ToolId = 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'nuclei';
+export type ToolId = 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'container' | 'nuclei';
 
-export type ScannerCategory = 'secret' | 'sca' | 'sast' | 'iac' | 'dast';
+export type ScannerCategory = 'secret' | 'sca' | 'sast' | 'iac' | 'container' | 'dast';
 
 export type SeverityLevel = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 

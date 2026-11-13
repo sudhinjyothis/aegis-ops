@@ -15,8 +15,8 @@ FROM projectdiscovery/nuclei:latest AS nuclei
 FROM node:20-alpine AS base
 WORKDIR /app
 
-# Install runtime dependencies: git, bash, ca-certificates, openssh, wget, python3, pip
-RUN apk add --no-cache git bash ca-certificates openssh-client wget python3 py3-pip
+# Install runtime dependencies: git, bash, ca-certificates, openssh, wget, python3, pip, docker-cli
+RUN apk add --no-cache git bash ca-certificates openssh-client wget python3 py3-pip docker-cli
 
 # 1. Copy Gitleaks binary
 COPY --from=gitleaks /usr/bin/gitleaks /usr/local/bin/gitleaks

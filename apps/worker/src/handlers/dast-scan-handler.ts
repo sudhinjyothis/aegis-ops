@@ -1,0 +1,182 @@
+import * as os from 'os';
+import { db, schema, upsertScanFindings } from '@aegisops/db';
+import { eq } from 'drizzle-orm';
+import { ScannerRegistry } from '@aegisops/scanner-engine';
+
+export interface DastScanPayload {
+  scanId: string;
+  targetId: string;
+  targetUrl: string;
+  profile?: string;
+  rateLimit?: number;
+  authHeader?: string;
+  cookie?: string;
+  customHeaders?: Record<string, string>;
+  projectId?: string | null;
+}
+
+export async function handleDastScanJob(payload: DastScanPayload): Promise<void> {
+  const {
+    scanId,
+    targetId,
+    targetUrl,
+    profile = 'owasp',
+    rateLimit = 100,
+    authHeader,
+    cookie,
+    customHeaders,
+    projectId,
+  } = payload;
+
+  const startTime = Date.now();
+  console.log(`[DAST Worker] Starting DAST scan job ${scanId} for target "${targetUrl}" (profile: ${profile})...`);
+
+  try {
+    // 1. Mark scan as running
+    await db
+      .update(schema.dastScans)
+      .set({
+        status: 'running',
+        startedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dastScans.id, scanId));
+
+    await db
+      .update(schema.dastTargets)
+      .set({
+        status: 'scanning',
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dastTargets.id, targetId));
+
+    // 2. Resolve Nuclei plugin
+    const plugin = ScannerRegistry.get('nuclei');
+    if (!plugin) {
+      throw new Error('Nuclei DAST scanner engine is not registered or installed in worker.');
+    }
+
+    // 3. Execute Nuclei scan
+    const executionResult = await plugin.execute({
+      projectId: projectId || 'dast-standalone',
+      scanJobId: scanId,
+      repoDir: os.tmpdir(),
+      targetUrl,
+      config: {
+        targetUrl,
+        profile,
+        rateLimit,
+        authHeader,
+        cookie,
+        customHeaders,
+      },
+      timeoutMs: 600000, // 10 minutes max for DAST crawl
+    });
+
+    const durationMs = Date.now() - startTime;
+    const findings = executionResult.findings || [];
+
+    // 4. Calculate severity distribution
+    let criticalCount = 0;
+    let highCount = 0;
+    let mediumCount = 0;
+    let lowCount = 0;
+
+    for (const f of findings) {
+      const sev = (f.severity || '').toUpperCase();
+      if (sev === 'CRITICAL') criticalCount++;
+      else if (sev === 'HIGH') highCount++;
+      else if (sev === 'MEDIUM') mediumCount++;
+      else if (sev === 'LOW') lowCount++;
+    }
+
+    console.log(
+      `[DAST Worker] Nuclei scan finished in ${durationMs}ms with ${findings.length} findings (Crit: ${criticalCount}, High: ${highCount}, Med: ${mediumCount}, Low: ${lowCount}).`
+    );
+
+    // 5. If associated with a registered project, upsert into global findings table
+    if (projectId) {
+      try {
+        await upsertScanFindings(
+          projectId,
+          scanId,
+          findings.map((f) => ({
+            toolId: 'nuclei',
+            ruleId: f.ruleId,
+            ruleName: f.ruleName,
+            severity: f.severity,
+            title: f.title,
+            description: f.description,
+            filePath: f.filePath || targetUrl,
+            startLine: f.startLine,
+            endLine: f.endLine,
+            startColumn: f.startColumn,
+            endColumn: f.endColumn,
+            snippet: f.snippet,
+            fingerprint: f.fingerprint,
+            status: f.status,
+            rawSarif: f.rawSarif,
+            cveId: f.cveId,
+            cvssScore: f.cvssScore,
+          }))
+        );
+      } catch (err) {
+        console.warn('[DAST Worker] Could not link DAST findings to project findings table:', err);
+      }
+    }
+
+    // 6. Update scan and target records
+    const targetStatus = findings.length > 0 ? 'vulnerable' : 'passed';
+
+    await db
+      .update(schema.dastScans)
+      .set({
+        status: 'completed',
+        completedAt: new Date(),
+        durationMs,
+        findingsCount: findings.length,
+        criticalCount,
+        highCount,
+        mediumCount,
+        lowCount,
+        rawFindings: findings as any,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dastScans.id, scanId));
+
+    await db
+      .update(schema.dastTargets)
+      .set({
+        status: targetStatus,
+        lastScanAt: new Date(),
+        lastFindingsCount: findings.length,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dastTargets.id, targetId));
+
+    console.log(`[DAST Worker] Job ${scanId} successfully finalized.`);
+  } catch (error: any) {
+    const errorMsg = error?.message || 'Unknown DAST scan execution error';
+    console.error(`[DAST Worker] Scan job ${scanId} failed:`, errorMsg);
+
+    await db
+      .update(schema.dastScans)
+      .set({
+        status: 'failed',
+        errorMessage: errorMsg,
+        completedAt: new Date(),
+        durationMs: Date.now() - startTime,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dastScans.id, scanId));
+
+    await db
+      .update(schema.dastTargets)
+      .set({
+        status: 'failed',
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dastTargets.id, targetId));
+  }
+}
+

@@ -2,7 +2,7 @@ import { pgTable, text, boolean, jsonb, timestamp, uuid, uniqueIndex } from 'dri
 import { relations } from 'drizzle-orm';
 import { projects } from './projects';
 
-export const SUPPORTED_TOOLS = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'nuclei'] as const;
+export const SUPPORTED_TOOLS = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'container', 'nuclei'] as const;
 export type SupportedTool = typeof SUPPORTED_TOOLS[number];
 
 export const projectIntegrations = pgTable(

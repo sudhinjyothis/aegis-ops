@@ -151,6 +151,56 @@ async function runManualMigration() {
       CREATE INDEX IF NOT EXISTS sbom_comp_name_idx ON sbom_components (name);
     `);
 
+    // 7. DAST Targets
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS dast_targets (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+        name TEXT NOT NULL,
+        target_url TEXT NOT NULL,
+        environment TEXT NOT NULL DEFAULT 'staging',
+        profile TEXT NOT NULL DEFAULT 'owasp',
+        rate_limit INTEGER NOT NULL DEFAULT 100,
+        auth_header TEXT,
+        cookie TEXT,
+        custom_headers JSONB,
+        status TEXT NOT NULL DEFAULT 'idle',
+        last_scan_at TIMESTAMPTZ,
+        last_findings_count INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS dast_targets_url_idx ON dast_targets (target_url);
+      CREATE INDEX IF NOT EXISTS dast_targets_status_idx ON dast_targets (status);
+    `);
+
+    // 8. DAST Scans
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS dast_scans (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        target_id UUID NOT NULL REFERENCES dast_targets(id) ON DELETE CASCADE,
+        project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+        target_url TEXT NOT NULL,
+        profile TEXT NOT NULL DEFAULT 'owasp',
+        rate_limit INTEGER NOT NULL DEFAULT 100,
+        status TEXT NOT NULL DEFAULT 'queued',
+        started_at TIMESTAMPTZ,
+        completed_at TIMESTAMPTZ,
+        duration_ms INTEGER,
+        findings_count INTEGER NOT NULL DEFAULT 0,
+        critical_count INTEGER NOT NULL DEFAULT 0,
+        high_count INTEGER NOT NULL DEFAULT 0,
+        medium_count INTEGER NOT NULL DEFAULT 0,
+        low_count INTEGER NOT NULL DEFAULT 0,
+        raw_findings JSONB,
+        error_message TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS dast_scans_target_idx ON dast_scans (target_id);
+      CREATE INDEX IF NOT EXISTS dast_scans_status_idx ON dast_scans (status);
+    `);
+
     // Seed default super admin if database has no users
     const userCountRes = await client.query('SELECT COUNT(*) FROM users');
     if (parseInt(userCountRes.rows[0].count, 10) === 0) {
