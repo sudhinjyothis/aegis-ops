@@ -147,6 +147,7 @@ export function PlatformSettingsClient() {
 
   useEffect(() => {
     fetchRunnerTelemetry();
+    fetchEngineUpdates();
   }, []);
 
   // Engine update state
@@ -522,6 +523,7 @@ export function PlatformSettingsClient() {
               { key: 'opengrep',  name: 'Opengrep',  domain: 'SAST Static Analysis',  icon: Code,           binaryPath: '/usr/local/bin/opengrep' },
               { key: 'checkov',   name: 'Checkov',   domain: 'IaC Configuration',     icon: CloudLightning, binaryPath: '/usr/local/bin/checkov' },
               { key: 'nuclei',    name: 'Nuclei',    domain: 'DAST Engine',           icon: Flame,          binaryPath: '/usr/local/bin/nuclei' },
+              { key: 'katana',    name: 'Katana',    domain: 'DAST Crawler',          icon: Globe,          binaryPath: '/usr/local/bin/katana' },
             ];
 
             const scanners = runnerTelemetry?.scanners ?? {};

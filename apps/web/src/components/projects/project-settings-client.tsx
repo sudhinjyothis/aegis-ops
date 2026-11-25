@@ -28,6 +28,12 @@ import {
   Edit2,
   FileCode,
   ShieldAlert,
+  Lock,
+  Globe,
+  Eye,
+  EyeOff,
+  Trash2,
+  Sliders,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

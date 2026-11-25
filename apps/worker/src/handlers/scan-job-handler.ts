@@ -180,15 +180,23 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
 
     // 5. Execute scanner plugin
     console.log(`[Worker] Executing scanner plugin: ${plugin.name}...`);
+    const dastTargetUrl = toolId === 'nuclei' ? (integration?.config as any)?.targetUrl : undefined;
+    if (toolId === 'nuclei' && !dastTargetUrl) {
+      throw new Error(
+        'DAST (Nuclei) scan failed: No Target Staging/Production URL is configured in Repository Settings.'
+      );
+    }
+
     const executionResult = await plugin.execute({
       projectId,
       scanJobId,
       repoDir: targetDir,
+      targetUrl: dastTargetUrl,
       config: {
         ...(integration?.config || {}),
         targetImageTag,
       },
-      timeoutMs: 300000,
+      timeoutMs: toolId === 'nuclei' ? 900000 : 300000,
     });
 
     if (!executionResult.success) {

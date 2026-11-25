@@ -100,6 +100,27 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
     }
   }
 
+  // Fetch recent DAST scans to extract crawled links attack surface
+  let allCrawledUrls: string[] = [];
+  if (enabledModules.dast) {
+    try {
+      const dastScansList = await db.query.dastScans.findMany({
+        where: projectId !== 'all' ? eq(schema.dastScans.projectId, projectId) : undefined,
+        orderBy: [desc(schema.dastScans.createdAt)],
+        limit: 10,
+      });
+      dastScansList.forEach((s: any) => {
+        if (Array.isArray(s.crawledUrls)) {
+          s.crawledUrls.forEach((u: string) => {
+            if (typeof u === 'string' && u.trim() && !allCrawledUrls.includes(u.trim())) {
+              allCrawledUrls.push(u.trim());
+            }
+          });
+        }
+      });
+    } catch {}
+  }
+
   // Build findings query conditions
   const conditions = [];
   if (projectId !== 'all') {
@@ -685,7 +706,9 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
                     {/* DAST Row */}
                     <tr className={enabledModules.dast ? 'bg-white' : 'bg-[#f8fafc] text-[#64748b]'}>
                       <td className="py-1.5 px-3 font-semibold">DAST (Live Target)</td>
-                      <td className="py-1.5 px-3 font-mono">Nuclei</td>
+                      <td className="py-1.5 px-3 font-mono">
+                        Nuclei {allCrawledUrls.length > 0 ? `(${allCrawledUrls.length} crawled links)` : ''}
+                      </td>
                       <td className="py-1.5 px-3 font-mono text-[10px]">
                         [{enabledModules.dast ? 'Included' : 'Skipped'}]
                       </td>
@@ -733,6 +756,28 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
                   </tbody>
                 </table>
               </div>
+
+              {/* DAST Crawled Links Attack Surface Summary (when available) */}
+              {enabledModules.dast && allCrawledUrls.length > 0 && (
+                <div className="mt-3.5 border border-[#cbd5e1] rounded-sm p-2.5 bg-white">
+                  <div className="text-[10px] font-bold uppercase font-mono text-[#051424] mb-1 flex items-center justify-between border-b border-[#f1f5f9] pb-1">
+                    <span className="text-[#3d5afe]">DAST Crawled Attack Surface ({allCrawledUrls.length} links discovered)</span>
+                    <span className="text-[#64748b]">Engine: Katana Spider</span>
+                  </div>
+                  <div className="max-h-[85px] overflow-hidden text-[9px] font-mono text-[#334155] space-y-0.5">
+                    {allCrawledUrls.slice(0, 5).map((url, i) => (
+                      <div key={i} className="truncate" title={url}>
+                        • {url}
+                      </div>
+                    ))}
+                    {allCrawledUrls.length > 5 && (
+                      <div className="text-[#64748b] italic text-[8.5px] pt-0.5">
+                        + {allCrawledUrls.length - 5} additional dynamic links crawled and audited
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

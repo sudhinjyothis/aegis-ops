@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Flame,
@@ -27,6 +27,13 @@ import {
   Zap,
   ChevronRight,
   Server,
+  Lock,
+  Key,
+  Eye,
+  EyeOff,
+  Sliders,
+  FileCode,
+  Link2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,7 +44,13 @@ export interface DastTargetItem {
   targetUrl: string;
   environment: 'production' | 'staging' | 'development' | 'internal';
   profile: 'web_app' | 'api' | 'full' | 'cve' | 'misconfig' | 'quick' | 'owasp';
+  scanProfile?: 'fast' | 'full-crawl';
   rateLimit: number;
+  allowedDomains?: string | null;
+  crawlDepth?: number;
+  excludeRegex?: string;
+  authType?: 'none' | 'bearertoken' | 'cookie' | 'header' | 'basicauth' | 'dynamic';
+  hasStoredAuth?: boolean;
   authHeader?: string | null;
   cookie?: string | null;
   customHeaders?: Record<string, string> | null;
@@ -78,6 +91,8 @@ export interface DastScanItem {
   projectId?: string | null;
   targetUrl: string;
   profile: string;
+  scanProfile?: string | null;
+  authType?: string | null;
   rateLimit: number;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   startedAt?: string | null;
@@ -89,6 +104,7 @@ export interface DastScanItem {
   mediumCount: number;
   lowCount: number;
   rawFindings?: Array<any> | null;
+  crawledUrls?: string[] | null;
   errorMessage?: string | null;
   createdAt: string;
   target?: {
@@ -123,24 +139,53 @@ export function DastDashboardClient({
   // Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSavingTarget, setIsSavingTarget] = useState(false);
-  const [targetForm, setTargetForm] = useState({
+  const [editingTargetId, setEditingTargetId] = useState<string | null>(null);
+  const [showSecret, setShowSecret] = useState(false);
+  const [keepExistingAuth, setKeepExistingAuth] = useState(false);
+
+  const initialFormState = {
     name: '',
     targetUrl: '',
-    environment: 'staging' as const,
-    profile: 'web_app' as const,
+    environment: 'staging' as 'production' | 'staging' | 'development' | 'internal',
+    profile: 'web_app' as 'web_app' | 'api' | 'full' | 'cve' | 'misconfig' | 'quick' | 'owasp',
+    scanProfile: 'fast' as 'fast' | 'full-crawl',
     rateLimit: 100,
+    crawlDepth: 3,
+    excludeRegex: 'logout|signout|destroy',
+    allowedDomains: '',
+    authType: 'none' as 'none' | 'bearertoken' | 'cookie' | 'header' | 'basicauth' | 'dynamic',
+    token: '',
+    cookiesList: [{ key: '', value: '' }] as Array<{ key: string; value: string }>,
+    headersList: [{ key: '', value: '' }] as Array<{ key: string; value: string }>,
+    username: '',
+    password: '',
+    dynamicTemplateYaml: '',
+    variablesList: [{ key: '', value: '' }] as Array<{ key: string; value: string }>,
     authHeader: '',
     cookie: '',
     customHeadersList: [] as Array<{ key: string; value: string }>,
     projectId: '',
-  });
+    hasStoredAuth: false,
+  };
+
+  const [targetForm, setTargetForm] = useState(initialFormState);
 
   // Selected scan for inspection modal
   const [selectedScan, setSelectedScan] = useState<DastScanItem | null>(null);
+  const [reportModalTab, setReportModalTab] = useState<'findings' | 'crawled'>('findings');
+  const [crawledSearch, setCrawledSearch] = useState('');
   const [selectedFinding, setSelectedFinding] = useState<any | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [triggeringTargetId, setTriggeringTargetId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Live Logs Modal State
+  const [logScanId, setLogScanId] = useState<string | null>(null);
+  const [logScanData, setLogScanData] = useState<DastScanItem | null>(null);
+  const [logContent, setLogContent] = useState<string>('');
+  const [isLoadingLogs, setIsLoadingLogs] = useState<boolean>(false);
+  const [autoScrollLogs, setAutoScrollLogs] = useState<boolean>(true);
+  const terminalBottomRef = useRef<HTMLDivElement | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -152,6 +197,57 @@ export function DastDashboardClient({
     setCopiedText(id);
     setTimeout(() => setCopiedText(null), 2000);
   };
+
+  // Poll logs for the open terminal
+  useEffect(() => {
+    if (!logScanId) return;
+
+    let isMounted = true;
+    const fetchLogs = async () => {
+      try {
+        const res = await fetch(`/api/dast/scans/${logScanId}/logs`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (isMounted && data.data) {
+          setLogContent(data.data.logs || 'No output recorded yet. Initializing scanner engine...');
+          if (data.data.status && logScanData && logScanData.status !== data.data.status) {
+            setLogScanData((prev) =>
+              prev ? { ...prev, status: data.data.status, findingsCount: data.data.findingsCount } : prev
+            );
+            setScans((prev) =>
+              prev.map((s) =>
+                s.id === logScanId
+                  ? { ...s, status: data.data.status, findingsCount: data.data.findingsCount }
+                  : s
+              )
+            );
+          }
+        }
+      } catch (err) {
+        console.error('Error polling DAST scan logs:', err);
+      } finally {
+        if (isMounted) setIsLoadingLogs(false);
+      }
+    };
+
+    setIsLoadingLogs(true);
+    fetchLogs();
+
+    const interval = setInterval(() => {
+      fetchLogs();
+    }, 2500);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [logScanId]);
+
+  useEffect(() => {
+    if (autoScrollLogs && terminalBottomRef.current) {
+      terminalBottomRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [logContent, autoScrollLogs]);
 
   // Metrics summary
   const metrics = useMemo(() => {
@@ -249,7 +345,65 @@ export function DastDashboardClient({
     }
   };
 
-  // Add Target
+  // Open Add Modal
+  const handleOpenAddModal = () => {
+    setEditingTargetId(null);
+    setKeepExistingAuth(false);
+    setShowSecret(false);
+    setTargetForm(initialFormState);
+    setIsAddModalOpen(true);
+  };
+
+  // Open Edit Modal
+  const handleOpenEditModal = (target: DastTargetItem) => {
+    setEditingTargetId(target.id);
+    setKeepExistingAuth(Boolean(target.hasStoredAuth));
+    setShowSecret(false);
+
+    let initialCookiesList = [{ key: '', value: '' }];
+    if (target.cookie) {
+      const parsedCookies = target.cookie.split(';').map((c) => {
+        const [k, ...v] = c.trim().split('=');
+        return { key: k.trim(), value: v.join('=').trim() };
+      }).filter((c) => c.key);
+      if (parsedCookies.length > 0) initialCookiesList = parsedCookies;
+    }
+
+    let initialHeadersList = [{ key: '', value: '' }];
+    let initialCustomHeadersList: Array<{ key: string; value: string }> = [];
+    if (target.customHeaders && Object.keys(target.customHeaders).length > 0) {
+      initialCustomHeadersList = Object.entries(target.customHeaders).map(([key, value]) => ({ key, value }));
+      initialHeadersList = Object.entries(target.customHeaders).map(([key, value]) => ({ key, value }));
+    }
+
+    setTargetForm({
+      name: target.name,
+      targetUrl: target.targetUrl,
+      environment: target.environment,
+      profile: target.profile,
+      scanProfile: target.scanProfile || 'fast',
+      rateLimit: target.rateLimit || 100,
+      crawlDepth: target.crawlDepth || 3,
+      excludeRegex: target.excludeRegex || 'logout|signout|destroy',
+      allowedDomains: target.allowedDomains || '',
+      authType: target.authType || (target.authHeader ? 'bearertoken' : target.cookie ? 'cookie' : 'none'),
+      token: target.authHeader?.replace(/^Bearer\s+/i, '') || '',
+      cookiesList: initialCookiesList,
+      headersList: initialHeadersList,
+      username: '',
+      password: '',
+      dynamicTemplateYaml: '',
+      variablesList: [{ key: '', value: '' }],
+      authHeader: target.authHeader || '',
+      cookie: target.cookie || '',
+      customHeadersList: initialCustomHeadersList,
+      projectId: target.project?.id || '',
+      hasStoredAuth: Boolean(target.hasStoredAuth),
+    });
+    setIsAddModalOpen(true);
+  };
+
+  // Save Target (Create or Update)
   const handleSaveTarget = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetForm.name.trim() || !targetForm.targetUrl.trim()) return;
@@ -263,40 +417,97 @@ export function DastDashboardClient({
         }
       });
 
-      const res = await fetch('/api/dast/targets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: targetForm.name,
-          targetUrl: targetForm.targetUrl,
-          environment: targetForm.environment,
-          profile: targetForm.profile,
-          rateLimit: targetForm.rateLimit,
-          authHeader: targetForm.authHeader,
-          cookie: targetForm.cookie,
-          customHeaders,
-          projectId: targetForm.projectId,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create target');
+      // Prepare auth payload data
+      let cookiesData: any = undefined;
+      if (targetForm.authType === 'cookie') {
+        const validCookies = targetForm.cookiesList.filter((c) => c.key.trim() && c.value.trim());
+        if (validCookies.length > 0) {
+          cookiesData = validCookies;
+        }
+      }
 
-      setTargets((prev) => [data.data, ...prev]);
+      let headersData: any = undefined;
+      if (targetForm.authType === 'header') {
+        const validHeaders = targetForm.headersList.filter((h) => h.key.trim() && h.value.trim());
+        if (validHeaders.length > 0) {
+          headersData = validHeaders;
+        }
+      }
+
+      let variablesData: Record<string, string> | undefined = undefined;
+      if (targetForm.authType === 'dynamic') {
+        const vars: Record<string, string> = {};
+        targetForm.variablesList.forEach((v) => {
+          if (v.key.trim()) vars[v.key.trim()] = v.value.trim();
+        });
+        if (Object.keys(vars).length > 0) variablesData = vars;
+      }
+
+      const payload: any = {
+        name: targetForm.name,
+        targetUrl: targetForm.targetUrl,
+        environment: targetForm.environment,
+        profile: targetForm.profile,
+        scanProfile: targetForm.scanProfile,
+        rateLimit: targetForm.rateLimit,
+        allowedDomains: targetForm.allowedDomains,
+        crawlDepth: targetForm.crawlDepth,
+        excludeRegex: targetForm.excludeRegex,
+        authType: targetForm.authType,
+        customHeaders: Object.keys(customHeaders).length > 0 ? customHeaders : undefined,
+        projectId: targetForm.projectId || undefined,
+        keepExistingAuth,
+      };
+
+      if (!keepExistingAuth && targetForm.authType !== 'none') {
+        if (targetForm.authType === 'bearertoken') {
+          payload.token = targetForm.token;
+          payload.authHeader = `Bearer ${targetForm.token}`;
+        } else if (targetForm.authType === 'cookie') {
+          payload.cookies = cookiesData;
+          payload.cookie = cookiesData?.map((c: any) => `${c.key}=${c.value}`).join('; ');
+        } else if (targetForm.authType === 'header') {
+          payload.headers = headersData;
+        } else if (targetForm.authType === 'basicauth') {
+          payload.username = targetForm.username;
+          payload.password = targetForm.password;
+        } else if (targetForm.authType === 'dynamic') {
+          payload.dynamicTemplateYaml = targetForm.dynamicTemplateYaml;
+          payload.variables = variablesData;
+        }
+      }
+
+      let res: Response;
+      if (editingTargetId) {
+        res = await fetch(`/api/dast/targets/${editingTargetId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } else {
+        res = await fetch('/api/dast/targets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      }
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save target');
+
+      if (editingTargetId) {
+        setTargets((prev) => prev.map((t) => (t.id === editingTargetId ? { ...t, ...data.data } : t)));
+        showToast(`Target "${data.data.name}" updated successfully.`);
+      } else {
+        setTargets((prev) => [data.data, ...prev]);
+        showToast(`Target "${data.data.name}" added to DAST inventory.`);
+      }
+
       setIsAddModalOpen(false);
-      setTargetForm({
-        name: '',
-        targetUrl: '',
-        environment: 'staging',
-        profile: 'web_app',
-        rateLimit: 100,
-        authHeader: '',
-        cookie: '',
-        customHeadersList: [],
-        projectId: '',
-      });
-      showToast(`Target "${data.data.name}" added to DAST inventory.`);
+      setEditingTargetId(null);
+      setTargetForm(initialFormState);
     } catch (err: any) {
-      alert(`Error adding target: ${err.message}`);
+      alert(`Error saving target: ${err.message}`);
     } finally {
       setIsSavingTarget(false);
     }
@@ -352,7 +563,7 @@ export function DastDashboardClient({
         <div className="flex items-center gap-2.5 w-full md:w-auto justify-end">
           <Button
             variant="primary"
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={handleOpenAddModal}
             className="bg-[#8083ff] hover:bg-[#6c6fe6] text-[#0d0096] hover:text-white font-medium text-xs h-9 px-3.5 flex items-center gap-1.5 shadow-[0_0_14px_rgba(128,131,255,0.35)] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -517,7 +728,7 @@ export function DastDashboardClient({
               </p>
               <Button
                 variant="primary"
-                onClick={() => setIsAddModalOpen(true)}
+                onClick={handleOpenAddModal}
                 className="mt-2 bg-[#8083ff] text-[#0d0096] text-xs h-8 px-3"
               >
                 <Plus className="w-3.5 h-3.5 mr-1" />
@@ -571,26 +782,49 @@ export function DastDashboardClient({
                       <ExternalLink className="w-3 h-3 text-[#908fa0] shrink-0" />
                     </div>
 
-                    {/* Authentication & Custom Headers Badges */}
-                    {(target.cookie || target.authHeader || (target.customHeaders && Object.keys(target.customHeaders).length > 0)) && (
-                      <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
-                        {target.cookie && (
-                          <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#4edea3]/10 text-[#4edea3] border border-[#4edea3]/30 flex items-center gap-1 font-semibold">
-                            <Check className="w-2.5 h-2.5" /> Cookie Auth
-                          </span>
-                        )}
-                        {target.authHeader && (
-                          <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#8083ff]/15 text-[#8083ff] border border-[#8083ff]/30 font-semibold">
-                            Bearer Token
-                          </span>
-                        )}
-                        {target.customHeaders && Object.keys(target.customHeaders).length > 0 && (
-                          <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#273647] text-[#c7c4d7]">
-                            {Object.keys(target.customHeaders).length} Custom Header{Object.keys(target.customHeaders).length > 1 ? 's' : ''}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    {/* Execution Profile & Auth Vault Badges */}
+                    <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
+                      <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#122131] text-[#8083ff] border border-[#8083ff]/30 font-semibold flex items-center gap-1">
+                        <Zap className="w-2.5 h-2.5" />
+                        {target.scanProfile === 'full-crawl' ? `Katana Crawl (Depth: ${target.crawlDepth || 3})` : 'Fast Tech Scan'}
+                      </span>
+
+                      {target.authType && target.authType !== 'none' ? (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#00885d]/15 text-[#4edea3] border border-[#4edea3]/30 font-semibold flex items-center gap-1">
+                          <Lock className="w-2.5 h-2.5" />
+                          Auth: {target.authType.toUpperCase()} (Encrypted)
+                        </span>
+                      ) : target.hasStoredAuth ? (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#00885d]/15 text-[#4edea3] border border-[#4edea3]/30 font-semibold flex items-center gap-1">
+                          <Lock className="w-2.5 h-2.5" />
+                          Auth Configured (Encrypted)
+                        </span>
+                      ) : target.authHeader ? (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#8083ff]/15 text-[#8083ff] border border-[#8083ff]/30 font-semibold">
+                          Bearer Token
+                        </span>
+                      ) : target.cookie ? (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#4edea3]/10 text-[#4edea3] border border-[#4edea3]/30 flex items-center gap-1 font-semibold">
+                          <Check className="w-2.5 h-2.5" /> Cookie Auth
+                        </span>
+                      ) : (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#273647]/50 text-[#908fa0]">
+                          Unauthenticated
+                        </span>
+                      )}
+
+                      {target.allowedDomains && (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#010f1f] text-[#c7c4d7] border border-[#1c2b3c] truncate max-w-[160px]" title={`Allowed Domains: ${target.allowedDomains}`}>
+                          Scope: {target.allowedDomains}
+                        </span>
+                      )}
+
+                      {target.customHeaders && Object.keys(target.customHeaders).length > 0 && (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#273647] text-[#c7c4d7]">
+                          {Object.keys(target.customHeaders).length} Header{Object.keys(target.customHeaders).length > 1 ? 's' : ''}
+                        </span>
+                      )}
+                    </div>
 
                     {/* Profile & Speed Badges */}
                     <div className="grid grid-cols-2 gap-2 mb-3 font-mono text-[11px]">
@@ -636,6 +870,14 @@ export function DastDashboardClient({
                         <Play className="w-3 h-3" />
                         <span>Scan</span>
                       </Button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(target)}
+                        className="p-1.5 rounded hover:bg-[#273647] text-[#908fa0] hover:text-[#8083ff] transition-colors"
+                        title="Edit target configuration & credentials"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteTarget(target.id, target.name)}
@@ -708,7 +950,28 @@ export function DastDashboardClient({
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-[#c7c4d7]">{formatProfileName(scan.profile)}</td>
+                      <td className="py-3 px-4 text-[#c7c4d7]">
+                        <div className="flex flex-col gap-0.5">
+                          <span>{formatProfileName(scan.profile)}</span>
+                          <div className="flex items-center gap-1 font-mono text-[9px] text-[#908fa0] flex-wrap">
+                            {scan.scanProfile === 'full-crawl' ? (
+                              <span className="text-[#8083ff] font-semibold">Katana Crawl</span>
+                            ) : (
+                              <span>Fast Scan</span>
+                            )}
+                            {scan.authType && scan.authType !== 'none' && (
+                              <span className="text-[#4edea3] flex items-center gap-0.5">
+                                • <Lock className="w-2.5 h-2.5 inline" /> {scan.authType}
+                              </span>
+                            )}
+                            {Array.isArray(scan.crawledUrls) && scan.crawledUrls.length > 0 && (
+                              <span className="text-[#60a5fa] flex items-center gap-0.5 bg-[#60a5fa]/10 px-1 rounded border border-[#60a5fa]/30 font-semibold">
+                                • <Link2 className="w-2.5 h-2.5 inline" /> {scan.crawledUrls.length} links
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
                       <td className="py-3 px-4 text-[#908fa0]">
                         {scan.durationMs ? `${(scan.durationMs / 1000).toFixed(1)}s` : '—'}
                       </td>
@@ -751,14 +1014,32 @@ export function DastDashboardClient({
                         })}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Button
-                          variant="outline"
-                          disabled={!scan.rawFindings || scan.rawFindings.length === 0}
-                          onClick={() => setSelectedScan(scan)}
-                          className="h-7 px-2.5 text-[11px] bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#c0c1ff]"
-                        >
-                          View Report ({scan.findingsCount})
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              setLogScanId(scan.id);
+                              setLogScanData(scan);
+                            }}
+                            className="h-7 px-2.5 text-[11px] bg-[#010f1f] hover:bg-[#122131] border-[#1c2b3c] text-[#d4e4fa] flex items-center gap-1.5 cursor-pointer"
+                            title="View real-time engine telemetry & logs"
+                          >
+                            <Terminal className="w-3 h-3 text-[#8083ff]" />
+                            <span>Logs</span>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={(!scan.rawFindings || scan.rawFindings.length === 0) && (!scan.crawledUrls || scan.crawledUrls.length === 0)}
+                            onClick={() => {
+                              setSelectedScan(scan);
+                              setReportModalTab((scan.rawFindings && scan.rawFindings.length > 0) ? 'findings' : 'crawled');
+                              setCrawledSearch('');
+                            }}
+                            className="h-7 px-2.5 text-[11px] bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#c0c1ff] cursor-pointer"
+                          >
+                            View Report ({scan.findingsCount} findings{scan.crawledUrls && scan.crawledUrls.length > 0 ? ` • ${scan.crawledUrls.length} links` : ''})
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -832,14 +1113,17 @@ export function DastDashboardClient({
         </div>
       )}
 
-      {/* MODAL: ADD DAST TARGET */}
+      {/* MODAL: ADD / EDIT DAST TARGET */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl bg-[#0d1c2d] border border-[#1c2b3c] shadow-2xl p-6 flex flex-col gap-4 text-[#d4e4fa]">
+          <div className="w-full max-w-2xl max-h-[90vh] rounded-2xl bg-[#0d1c2d] border border-[#1c2b3c] shadow-2xl p-6 flex flex-col gap-4 text-[#d4e4fa] overflow-hidden">
+            {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-[#1c2b3c]">
               <div className="flex items-center gap-2">
                 <Flame className="w-5 h-5 text-[#ffb4ab]" />
-                <h3 className="font-sans font-bold text-base text-white">Configure New DAST Target</h3>
+                <h3 className="font-sans font-bold text-base text-white">
+                  {editingTargetId ? 'Edit DAST Target & Auth Vault' : 'Configure New DAST Target'}
+                </h3>
               </div>
               <button
                 type="button"
@@ -850,36 +1134,24 @@ export function DastDashboardClient({
               </button>
             </div>
 
-            <form onSubmit={handleSaveTarget} className="flex flex-col gap-3.5">
-              <div className="flex flex-col gap-1">
-                <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
-                  Target Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Staging API Gateway, Juice Shop Live"
-                  value={targetForm.name}
-                  onChange={(e) => setTargetForm((p) => ({ ...p, name: e.target.value }))}
-                  className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
-                />
-              </div>
+            {/* Scrollable Form Body */}
+            <form onSubmit={handleSaveTarget} className="overflow-y-auto pr-1.5 flex flex-col gap-4 max-h-[calc(90vh-130px)]">
+              {/* Target Basic Information */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                    Target Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Staging Web App, Juice Shop Live"
+                    value={targetForm.name}
+                    onChange={(e) => setTargetForm((p) => ({ ...p, name: e.target.value }))}
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                  />
+                </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
-                  Target Endpoint URL
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="https://staging.internal or http://localhost:3000"
-                  value={targetForm.targetUrl}
-                  onChange={(e) => setTargetForm((p) => ({ ...p, targetUrl: e.target.value }))}
-                  className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
                     Environment
@@ -895,7 +1167,23 @@ export function DastDashboardClient({
                     <option value="internal">Internal</option>
                   </select>
                 </div>
+              </div>
 
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                  Target Endpoint URL
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="https://staging.example.com or http://localhost:3000"
+                  value={targetForm.targetUrl}
+                  onChange={(e) => setTargetForm((p) => ({ ...p, targetUrl: e.target.value }))}
+                  className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1">
                   <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
                     Scan Profile
@@ -913,8 +1201,27 @@ export function DastDashboardClient({
                     <option value="quick">Quick Attack Surface Probe</option>
                   </select>
                 </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                    Associated Repository (Optional)
+                  </label>
+                  <select
+                    value={targetForm.projectId}
+                    onChange={(e) => setTargetForm((p) => ({ ...p, projectId: e.target.value }))}
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none"
+                  >
+                    <option value="">None (Independent Web Endpoint)</option>
+                    {projects.map((proj) => (
+                      <option key={proj.id} value={proj.id}>
+                        {proj.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
+              {/* Rate Limit */}
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between font-mono text-[11px]">
                   <span className="text-[#908fa0] uppercase tracking-wider">Rate Limit</span>
@@ -930,128 +1237,471 @@ export function DastDashboardClient({
                 />
               </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
-                  Associated Repository (Optional)
-                </label>
-                <select
-                  value={targetForm.projectId}
-                  onChange={(e) => setTargetForm((p) => ({ ...p, projectId: e.target.value }))}
-                  className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none"
-                >
-                  <option value="">None (Independent Web Endpoint)</option>
-                  {projects.map((proj) => (
-                    <option key={proj.id} value={proj.id}>
-                      {proj.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
-                    Session Cookie (Cookie Header)
-                  </label>
-                  <span className="font-mono text-[9px] text-[#4edea3] font-semibold">Cookie Auth</span>
+              {/* SECTION: SCANNER EXECUTION & KATANA CRAWLER MODE */}
+              <div className="p-3.5 rounded-xl bg-[#010f1f] border border-[#1c2b3c] flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-[#8083ff]" />
+                  <span className="font-sans font-bold text-xs text-white">
+                    Scanner Execution &amp; Crawler Mode
+                  </span>
                 </div>
-                <input
-                  type="text"
-                  placeholder="e.g. connect.sid=s%3A...; token=eyJhbGciOi..."
-                  value={targetForm.cookie}
-                  onChange={(e) => setTargetForm((p) => ({ ...p, cookie: e.target.value }))}
-                  className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
-                />
-                <span className="font-sans text-[10px] text-[#908fa0]">
-                  Transmitted as the HTTP `Cookie` header during Nuclei crawler requests.
-                </span>
-              </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
-                  Authorization Header (Bearer / API Token)
-                </label>
-                <input
-                  type="password"
-                  placeholder="e.g. Bearer eyJhbGciOi... or API_KEY_SECRET"
-                  value={targetForm.authHeader}
-                  onChange={(e) => setTargetForm((p) => ({ ...p, authHeader: e.target.value }))}
-                  className="bg-[#010f1f] border border-[#1c2b3c] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
-                />
-              </div>
-
-              {/* Dynamic Custom Request Headers */}
-              <div className="flex flex-col gap-1.5 pt-1">
-                <div className="flex items-center justify-between">
-                  <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
-                    Additional Custom Headers
-                  </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setTargetForm((p) => ({
-                        ...p,
-                        customHeadersList: [...p.customHeadersList, { key: '', value: '' }],
-                      }))
-                    }
-                    className="text-[10px] font-mono text-[#8083ff] hover:text-white flex items-center gap-1 transition-colors cursor-pointer"
+                    onClick={() => setTargetForm((p) => ({ ...p, scanProfile: 'fast' }))}
+                    className={`p-3 rounded-lg border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                      targetForm.scanProfile === 'fast'
+                        ? 'bg-[#122131] border-[#8083ff] shadow-[0_0_12px_rgba(128,131,255,0.2)]'
+                        : 'bg-[#09131f] border-[#1c2b3c] hover:border-[#273647]'
+                    }`}
                   >
-                    <Plus className="w-3 h-3" /> Add Header
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-xs text-white">Fast Tech-Matched Scan</span>
+                      {targetForm.scanProfile === 'fast' && (
+                        <span className="w-2 h-2 rounded-full bg-[#8083ff]" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#908fa0] font-sans">
+                      Targeted technology detection &amp; critical/high vulnerability templates (<code className="text-[#c0c1ff]">nuclei -as</code>).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTargetForm((p) => ({ ...p, scanProfile: 'full-crawl' }))}
+                    className={`p-3 rounded-lg border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                      targetForm.scanProfile === 'full-crawl'
+                        ? 'bg-[#122131] border-[#8083ff] shadow-[0_0_12px_rgba(128,131,255,0.2)]'
+                        : 'bg-[#09131f] border-[#1c2b3c] hover:border-[#273647]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-xs text-[#8083ff]">Authenticated Crawl + DAST</span>
+                      {targetForm.scanProfile === 'full-crawl' && (
+                        <span className="w-2 h-2 rounded-full bg-[#8083ff]" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#908fa0] font-sans">
+                      ProjectDiscovery <strong className="text-[#d4e4fa]">Katana</strong> crawler spider + deep Nuclei DAST dynamic fuzzing.
+                    </p>
                   </button>
                 </div>
-                {targetForm.customHeadersList.length === 0 ? (
-                  <p className="font-sans text-[11px] text-[#908fa0]/70 italic">
-                    No custom headers added yet. Click &ldquo;Add Header&rdquo; to add custom headers (e.g. X-API-Key, Origin, etc.).
-                  </p>
-                ) : (
-                  targetForm.customHeadersList.map((hdr, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
+
+                {targetForm.scanProfile === 'full-crawl' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#1c2b3c]/60 animate-in fade-in duration-200">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between font-mono text-[11px]">
+                        <span className="text-[#908fa0] uppercase tracking-wider">Max Crawl Depth</span>
+                        <span className="text-[#8083ff] font-bold">{targetForm.crawlDepth}</span>
+                      </div>
                       <input
-                        type="text"
-                        placeholder="Header name (e.g. X-API-Key)"
-                        value={hdr.key}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTargetForm((p) => {
-                            const list = [...p.customHeadersList];
-                            list[idx].key = val;
-                            return { ...p, customHeadersList: list };
-                          });
-                        }}
-                        className="flex-1 bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                        type="range"
+                        min="1"
+                        max="5"
+                        value={targetForm.crawlDepth}
+                        onChange={(e) => setTargetForm((p) => ({ ...p, crawlDepth: Number(e.target.value) }))}
+                        className="w-full h-1.5 bg-[#1c2b3c] rounded-lg appearance-none cursor-pointer accent-[#8083ff]"
                       />
-                      <input
-                        type="text"
-                        placeholder="Header value"
-                        value={hdr.value}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTargetForm((p) => {
-                            const list = [...p.customHeadersList];
-                            list[idx].value = val;
-                            return { ...p, customHeadersList: list };
-                          });
-                        }}
-                        className="flex-1 bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTargetForm((p) => ({
-                            ...p,
-                            customHeadersList: p.customHeadersList.filter((_, i) => i !== idx),
-                          }));
-                        }}
-                        className="p-1 rounded text-[#908fa0] hover:text-[#ffb4ab] transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                      <span className="text-[10px] text-[#908fa0] font-sans">
+                        Katana spider recursion depth (1–5).
+                      </span>
                     </div>
-                  ))
+
+                    <div className="flex flex-col gap-1">
+                      <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                        Excluded Path Regex
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="logout|signout|destroy"
+                        value={targetForm.excludeRegex}
+                        onChange={(e) => setTargetForm((p) => ({ ...p, excludeRegex: e.target.value }))}
+                        className="bg-[#09131f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                      />
+                      <span className="text-[10px] text-[#908fa0] font-sans">
+                        Protects active sessions from termination during crawl.
+                      </span>
+                    </div>
+                  </div>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-[#1c2b3c] flex items-center justify-end gap-2">
+              {/* SECTION: CREDENTIAL VAULT & SCOPED AUTHENTICATION */}
+              <div className="p-3.5 rounded-xl bg-[#010f1f] border border-[#1c2b3c] flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-[#4edea3]" />
+                    <span className="font-sans font-bold text-xs text-white">
+                      Authentication Vault &amp; Domain Scoping
+                    </span>
+                  </div>
+                  <span className="font-mono text-[9px] px-2 py-0.5 rounded bg-[#00885d]/20 text-[#4edea3] border border-[#4edea3]/30 font-semibold">
+                    AES-256-GCM Encrypted
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-[#908fa0] font-sans leading-relaxed">
+                  Credentials are encrypted at rest. Scanner creates an isolated ephemeral secret file (<code className="text-[#c0c1ff]">-secret-file</code>) scoped strictly to authorized domains and wipes it immediately after execution.
+                </p>
+
+                {/* Allowed Domains */}
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                    Allowed Domains / Scope (Credential Scoping)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="staging.example.com, localhost, api.example.com"
+                    value={targetForm.allowedDomains}
+                    onChange={(e) => setTargetForm((p) => ({ ...p, allowedDomains: e.target.value }))}
+                    className="bg-[#09131f] border border-[#1c2b3c] rounded px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                  />
+                  <span className="text-[10px] text-[#908fa0] font-sans">
+                    Comma-separated domain list or regex. Credentials will never be transmitted outside these domains.
+                  </span>
+                </div>
+
+                {/* Auth Type Selector */}
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                    Authentication Method
+                  </label>
+                  <select
+                    value={targetForm.authType}
+                    onChange={(e) => {
+                      setTargetForm((p) => ({ ...p, authType: e.target.value as any }));
+                      setKeepExistingAuth(false);
+                    }}
+                    className="bg-[#09131f] border border-[#1c2b3c] rounded px-3 py-2 text-xs font-mono text-white focus:outline-none"
+                  >
+                    <option value="none">None (Unauthenticated Public Scan)</option>
+                    <option value="bearertoken">Bearer Token (Authorization Header)</option>
+                    <option value="cookie">Session Cookies (Key-Value Cookie List)</option>
+                    <option value="header">Custom HTTP Headers (e.g. X-API-Key, Authorization)</option>
+                    <option value="basicauth">HTTP Basic Authentication (Username + Password)</option>
+                    <option value="dynamic">Dynamic Login Flow (Nuclei YAML Automation)</option>
+                  </select>
+                </div>
+
+                {/* Stored Auth State (when editing) */}
+                {editingTargetId && targetForm.hasStoredAuth && targetForm.authType !== 'none' && (
+                  <div className="p-2.5 rounded-lg bg-[#122131] border border-[#4edea3]/30 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#4edea3]" />
+                      <span className="font-mono text-xs text-[#d4e4fa]">
+                        Credentials safely stored in encrypted vault.
+                      </span>
+                    </div>
+                    <label className="flex items-center gap-1.5 cursor-pointer font-mono text-[11px] text-[#c0c1ff]">
+                      <input
+                        type="checkbox"
+                        checked={keepExistingAuth}
+                        onChange={(e) => setKeepExistingAuth(e.target.checked)}
+                        className="rounded border-[#1c2b3c] text-[#8083ff] focus:ring-0"
+                      />
+                      <span>Keep stored secrets</span>
+                    </label>
+                  </div>
+                )}
+
+                {/* Dynamic Credential Inputs (when not keeping existing auth) */}
+                {targetForm.authType !== 'none' && !keepExistingAuth && (
+                  <div className="flex flex-col gap-3 pt-2 border-t border-[#1c2b3c]/60 animate-in fade-in duration-200">
+                    {/* Bearer Token */}
+                    {targetForm.authType === 'bearertoken' && (
+                      <div className="flex flex-col gap-1">
+                        <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                          Bearer Token Secret
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showSecret ? 'text' : 'password'}
+                            placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                            value={targetForm.token}
+                            onChange={(e) => setTargetForm((p) => ({ ...p, token: e.target.value }))}
+                            className="w-full bg-[#09131f] border border-[#1c2b3c] rounded px-3 py-2 pr-10 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSecret(!showSecret)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#908fa0] hover:text-white"
+                          >
+                            {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Cookies */}
+                    {targetForm.authType === 'cookie' && (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between">
+                          <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                            Session Cookies
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTargetForm((p) => ({
+                                ...p,
+                                cookiesList: [...p.cookiesList, { key: '', value: '' }],
+                              }))
+                            }
+                            className="text-[10px] font-mono text-[#8083ff] hover:text-white flex items-center gap-1"
+                          >
+                            <Plus className="w-3 h-3" /> Add Cookie
+                          </button>
+                        </div>
+
+                        {targetForm.cookiesList.map((c, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              placeholder="Cookie Name (e.g. session_id)"
+                              value={c.key}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setTargetForm((p) => {
+                                  const list = [...p.cookiesList];
+                                  list[idx].key = val;
+                                  return { ...p, cookiesList: list };
+                                });
+                              }}
+                              className="w-1/3 bg-[#09131f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                            />
+                            <div className="relative flex-1">
+                              <input
+                                type={showSecret ? 'text' : 'password'}
+                                placeholder="Cookie Value"
+                                value={c.value}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setTargetForm((p) => {
+                                    const list = [...p.cookiesList];
+                                    list[idx].value = val;
+                                    return { ...p, cookiesList: list };
+                                  });
+                                }}
+                                className="w-full bg-[#09131f] border border-[#1c2b3c] rounded px-2.5 py-1.5 pr-8 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTargetForm((p) => ({
+                                  ...p,
+                                  cookiesList: p.cookiesList.filter((_, i) => i !== idx),
+                                }));
+                              }}
+                              className="p-1.5 rounded text-[#908fa0] hover:text-[#ffb4ab]"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Headers */}
+                    {targetForm.authType === 'header' && (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between">
+                          <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                            HTTP Headers
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTargetForm((p) => ({
+                                ...p,
+                                headersList: [...p.headersList, { key: '', value: '' }],
+                              }))
+                            }
+                            className="text-[10px] font-mono text-[#8083ff] hover:text-white flex items-center gap-1"
+                          >
+                            <Plus className="w-3 h-3" /> Add Header
+                          </button>
+                        </div>
+
+                        {targetForm.headersList.map((h, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              placeholder="Header Name (e.g. X-API-Key)"
+                              value={h.key}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setTargetForm((p) => {
+                                  const list = [...p.headersList];
+                                  list[idx].key = val;
+                                  return { ...p, headersList: list };
+                                });
+                              }}
+                              className="w-1/3 bg-[#09131f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                            />
+                            <div className="relative flex-1">
+                              <input
+                                type={showSecret ? 'text' : 'password'}
+                                placeholder="Header Value"
+                                value={h.value}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setTargetForm((p) => {
+                                    const list = [...p.headersList];
+                                    list[idx].value = val;
+                                    return { ...p, headersList: list };
+                                  });
+                                }}
+                                className="w-full bg-[#09131f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTargetForm((p) => ({
+                                  ...p,
+                                  headersList: p.headersList.filter((_, i) => i !== idx),
+                                }));
+                              }}
+                              className="p-1.5 rounded text-[#908fa0] hover:text-[#ffb4ab]"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Basic Auth */}
+                    {targetForm.authType === 'basicauth' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex flex-col gap-1">
+                          <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                            Basic Auth Username
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="admin"
+                            value={targetForm.username}
+                            onChange={(e) => setTargetForm((p) => ({ ...p, username: e.target.value }))}
+                            className="bg-[#09131f] border border-[#1c2b3c] rounded px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider">
+                            Basic Auth Password
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showSecret ? 'text' : 'password'}
+                              placeholder="••••••••••••"
+                              value={targetForm.password}
+                              onChange={(e) => setTargetForm((p) => ({ ...p, password: e.target.value }))}
+                              className="w-full bg-[#09131f] border border-[#1c2b3c] rounded px-3 py-2 pr-10 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowSecret(!showSecret)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#908fa0] hover:text-white"
+                            >
+                              {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Dynamic Login Flow YAML */}
+                    {targetForm.authType === 'dynamic' && (
+                      <div className="flex flex-col gap-2.5">
+                        <div className="flex items-center justify-between">
+                          <label className="font-mono text-[11px] text-[#908fa0] uppercase tracking-wider flex items-center gap-1.5">
+                            <FileCode className="w-3.5 h-3.5 text-[#8083ff]" />
+                            <span>Nuclei Dynamic Login Template YAML</span>
+                          </label>
+                        </div>
+                        <textarea
+                          rows={6}
+                          placeholder={`id: login-flow\ninfo:\n  name: Dynamic App Login\nhttp:\n  - raw:\n      - |\n        POST /api/login HTTP/1.1\n        Host: {{Hostname}}\n        Content-Type: application/json\n\n        {"username":"{{username}}","password":"{{password}}"}\n    extractors:\n      - type: json\n        name: token\n        part: body\n        json:\n          - '.token'`}
+                          value={targetForm.dynamicTemplateYaml}
+                          onChange={(e) => setTargetForm((p) => ({ ...p, dynamicTemplateYaml: e.target.value }))}
+                          className="bg-[#09131f] border border-[#1c2b3c] rounded px-3 py-2 text-xs font-mono text-[#c0c1ff] focus:outline-none focus:border-[#8083ff] leading-relaxed"
+                        />
+
+                        {/* Variables list */}
+                        <div className="flex flex-col gap-1.5 pt-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                              Template Variables (e.g. username, password)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setTargetForm((p) => ({
+                                  ...p,
+                                  variablesList: [...p.variablesList, { key: '', value: '' }],
+                                }))
+                              }
+                              className="text-[10px] font-mono text-[#8083ff] hover:text-white flex items-center gap-1"
+                            >
+                              <Plus className="w-3 h-3" /> Add Variable
+                            </button>
+                          </div>
+
+                          {targetForm.variablesList.map((v, idx) => (
+                            <div key={idx} className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                placeholder="Variable (e.g. username)"
+                                value={v.key}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setTargetForm((p) => {
+                                    const list = [...p.variablesList];
+                                    list[idx].key = val;
+                                    return { ...p, variablesList: list };
+                                  });
+                                }}
+                                className="w-1/3 bg-[#09131f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                              />
+                              <input
+                                type={showSecret ? 'text' : 'password'}
+                                placeholder="Value"
+                                value={v.value}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setTargetForm((p) => {
+                                    const list = [...p.variablesList];
+                                    list[idx].value = val;
+                                    return { ...p, variablesList: list };
+                                  });
+                                }}
+                                className="flex-1 bg-[#09131f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#8083ff]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTargetForm((p) => ({
+                                    ...p,
+                                    variablesList: p.variablesList.filter((_, i) => i !== idx),
+                                  }));
+                                }}
+                                className="p-1.5 rounded text-[#908fa0] hover:text-[#ffb4ab]"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Action Buttons */}
+              <div className="pt-3 border-t border-[#1c2b3c] flex items-center justify-end gap-2 sticky bottom-0 bg-[#0d1c2d]">
                 <Button
                   type="button"
                   variant="outline"
@@ -1063,9 +1713,13 @@ export function DastDashboardClient({
                 <Button
                   type="submit"
                   disabled={isSavingTarget}
-                  className="h-8 px-4 text-xs bg-[#8083ff] text-[#0d0096] hover:bg-[#6c6fe6] hover:text-white font-semibold"
+                  className="h-8 px-4 text-xs bg-[#8083ff] text-[#0d0096] hover:bg-[#6c6fe6] hover:text-white font-semibold cursor-pointer"
                 >
-                  {isSavingTarget ? 'Saving...' : 'Create DAST Target'}
+                  {isSavingTarget
+                    ? 'Saving...'
+                    : editingTargetId
+                    ? 'Update Target & Credentials'
+                    : 'Create DAST Target'}
                 </Button>
               </div>
             </form>
@@ -1098,43 +1752,196 @@ export function DastDashboardClient({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3">
-              {Array.isArray(selectedScan.rawFindings) && selectedScan.rawFindings.length > 0 ? (
-                selectedScan.rawFindings.map((finding: any, i: number) => (
-                  <div key={i} className="p-3 rounded-lg bg-[#010f1f] border border-[#1c2b3c] flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-sans font-bold text-sm text-white">
-                        {finding.title || finding.ruleName}
-                      </span>
-                      <span
-                        className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
-                          finding.severity === 'CRITICAL'
-                            ? 'bg-[#93000a] text-[#ffb4ab]'
-                            : finding.severity === 'HIGH'
-                            ? 'bg-[#ffb4ab]/30 text-[#ffb4ab]'
-                            : 'bg-[#ffd279]/30 text-[#ffd279]'
-                        }`}
-                      >
-                        {finding.severity || 'INFO'}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-[#c7c4d7] leading-relaxed">
-                      {finding.description}
-                    </p>
-
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#908fa0] pt-2 border-t border-[#1c2b3c]/60">
-                      <span>Path: {finding.filePath || selectedScan.targetUrl}</span>
-                      {finding.cveId && <span className="text-[#8083ff]">{finding.cveId}</span>}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="p-8 text-center text-[#908fa0]">
-                  No vulnerabilities detected in this scan.
-                </div>
-              )}
+            {/* Sub-tab navigation */}
+            <div className="flex items-center gap-2 border-b border-[#1c2b3c] pb-2 font-mono text-xs">
+              <button
+                type="button"
+                onClick={() => setReportModalTab('findings')}
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  reportModalTab === 'findings'
+                    ? 'bg-[#122131] text-[#8083ff] border border-[#8083ff]/30 font-semibold'
+                    : 'text-[#908fa0] hover:text-white'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5" />
+                <span>Vulnerabilities ({selectedScan.findingsCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReportModalTab('crawled')}
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  reportModalTab === 'crawled'
+                    ? 'bg-[#122131] text-[#60a5fa] border border-[#60a5fa]/30 font-semibold'
+                    : 'text-[#908fa0] hover:text-white'
+                }`}
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Crawled Links ({Array.isArray(selectedScan.crawledUrls) ? selectedScan.crawledUrls.length : 0})</span>
+              </button>
             </div>
+
+            {reportModalTab === 'findings' && (
+              <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3">
+                {Array.isArray(selectedScan.rawFindings) && selectedScan.rawFindings.length > 0 ? (
+                  selectedScan.rawFindings.map((finding: any, i: number) => (
+                    <div key={i} className="p-3 rounded-lg bg-[#010f1f] border border-[#1c2b3c] flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-sans font-bold text-sm text-white">
+                          {finding.title || finding.ruleName}
+                        </span>
+                        <span
+                          className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
+                            finding.severity === 'CRITICAL'
+                              ? 'bg-[#93000a] text-[#ffb4ab]'
+                              : finding.severity === 'HIGH'
+                              ? 'bg-[#ffb4ab]/30 text-[#ffb4ab]'
+                              : 'bg-[#ffd279]/30 text-[#ffd279]'
+                          }`}
+                        >
+                          {finding.severity || 'INFO'}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-[#c7c4d7] leading-relaxed">
+                        {finding.description}
+                      </p>
+
+                      <div className="flex items-center justify-between text-[11px] font-mono text-[#908fa0] pt-2 border-t border-[#1c2b3c]/60">
+                        <span>Path: {finding.filePath || selectedScan.targetUrl}</span>
+                        {finding.cveId && <span className="text-[#8083ff]">{finding.cveId}</span>}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-8 text-center text-[#908fa0] flex flex-col items-center gap-2">
+                    <ShieldCheck className="w-8 h-8 text-[#4edea3]/40" />
+                    <span>No vulnerabilities detected in this scan.</span>
+                    {Array.isArray(selectedScan.crawledUrls) && selectedScan.crawledUrls.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setReportModalTab('crawled')}
+                        className="mt-1 text-xs text-[#60a5fa] hover:underline flex items-center gap-1 font-mono cursor-pointer"
+                      >
+                        <Link2 className="w-3 h-3" /> View {selectedScan.crawledUrls.length} crawled links &rarr;
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {reportModalTab === 'crawled' && (
+              <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3">
+                {/* Search & Actions Bar */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-[#908fa0] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Filter crawled URLs..."
+                      value={crawledSearch}
+                      onChange={(e) => setCrawledSearch(e.target.value)}
+                      className="w-full bg-[#010f1f] border border-[#1c2b3c] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#d4e4fa] font-mono focus:outline-none focus:border-[#60a5fa]"
+                    />
+                  </div>
+
+                  {Array.isArray(selectedScan.crawledUrls) && selectedScan.crawledUrls.length > 0 && (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        copyToClipboard(
+                          (selectedScan.crawledUrls || []).join('\n'),
+                          'all-crawled-links'
+                        )
+                      }
+                      className="h-8 px-2.5 text-xs bg-[#122131] hover:bg-[#1c2b3c] border-[#1c2b3c] text-[#c0c1ff] flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      {copiedText === 'all-crawled-links' ? (
+                        <Check className="w-3.5 h-3.5 text-[#4edea3]" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedText === 'all-crawled-links' ? 'Copied All' : 'Copy All Links'}</span>
+                    </Button>
+                  )}
+                </div>
+
+                {/* List of crawled links */}
+                {Array.isArray(selectedScan.crawledUrls) && selectedScan.crawledUrls.length > 0 ? (
+                  (() => {
+                    const filteredLinks = (selectedScan.crawledUrls || []).filter((u) =>
+                      !crawledSearch || u.toLowerCase().includes(crawledSearch.toLowerCase())
+                    );
+                    return filteredLinks.length === 0 ? (
+                      <div className="p-8 text-center text-[#908fa0] text-xs font-mono">
+                        No links matched &ldquo;{crawledSearch}&rdquo;
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        <div className="text-[11px] font-mono text-[#908fa0] flex items-center justify-between px-1">
+                          <span>Showing {filteredLinks.length} of {selectedScan.crawledUrls.length} crawled links</span>
+                          <span className="text-[#4edea3]">Discovered by Katana spider</span>
+                        </div>
+                        {filteredLinks.map((url, idx) => (
+                          <div
+                            key={idx}
+                            className="p-2.5 rounded-lg bg-[#010f1f] border border-[#1c2b3c] hover:border-[#60a5fa]/40 flex items-center justify-between gap-3 group transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <span className="font-mono text-[10px] text-[#908fa0] w-6 shrink-0 text-right">
+                                {idx + 1}.
+                              </span>
+                              <Link2 className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-xs text-[#d4e4fa] hover:text-[#60a5fa] truncate hover:underline"
+                                title={url}
+                              >
+                                {url}
+                              </a>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(url, `link-${idx}`)}
+                                className="p-1 rounded text-[#908fa0] hover:text-white transition-colors cursor-pointer"
+                                title="Copy URL"
+                              >
+                                {copiedText === `link-${idx}` ? (
+                                  <Check className="w-3.5 h-3.5 text-[#4edea3]" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="p-1 rounded text-[#908fa0] hover:text-[#60a5fa] transition-colors"
+                                title="Open URL in new tab"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="p-10 text-center text-[#908fa0] flex flex-col items-center gap-2">
+                    <Globe className="w-8 h-8 text-[#908fa0]/40" />
+                    <span className="text-xs">No crawled link records stored for this scan execution.</span>
+                    <span className="text-[11px] text-[#908fa0]/70">
+                      Configure target with &ldquo;Authenticated Crawl + DAST Fuzzing&rdquo; mode to enable the Katana crawler.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1194,6 +2001,149 @@ export function DastDashboardClient({
                 <code className="text-[#c0c1ff] text-[11px] overflow-x-auto whitespace-pre">
                   curl -v -X GET &quot;{selectedFinding.targetUrl}{selectedFinding.filePath || ''}&quot;
                 </code>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: LIVE DAST SCAN TERMINAL & LOGS */}
+      {logScanId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-4xl rounded-2xl bg-[#090d16] border border-[#1c2b3c] shadow-2xl flex flex-col overflow-hidden max-h-[85vh]">
+            {/* Header */}
+            <div className="px-5 py-3.5 bg-[#0e1726] border-b border-[#1c2b3c] flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 rounded-full bg-[#ff5f56]" />
+                  <div className="w-3 h-3 rounded-full bg-[#ffbd2e]" />
+                  <div className="w-3 h-3 rounded-full bg-[#27c93f]" />
+                </div>
+                <div className="h-4 w-[1px] bg-[#273647]" />
+                <div className="flex items-center gap-2">
+                  <Terminal className="w-4 h-4 text-[#8083ff]" />
+                  <span className="font-mono font-bold text-xs text-white">
+                    DAST Scanner Engine Telemetry
+                  </span>
+                  {logScanData && (
+                    <span className="font-mono text-[10px] text-[#908fa0] px-2 py-0.5 rounded bg-[#122131] border border-[#1c2b3c]">
+                      {logScanData.targetUrl}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {/* Live status badge */}
+                {logScanData?.status === 'running' ? (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#8083ff]/20 text-[#8083ff] font-mono text-[10px]">
+                    <RefreshCw className="w-2.5 h-2.5 animate-spin" /> Live Streaming
+                  </span>
+                ) : logScanData?.status === 'completed' ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#00885d]/20 text-[#4edea3] font-mono text-[10px]">
+                    <CheckCircle2 className="w-2.5 h-2.5" /> Finished ({logScanData.findingsCount} findings)
+                  </span>
+                ) : logScanData?.status === 'failed' ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#93000a]/20 text-[#ffb4ab] font-mono text-[10px]">
+                    <AlertTriangle className="w-2.5 h-2.5" /> Aborted / Failed
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#273647] text-[#c7c4d7] font-mono text-[10px]">
+                    <Clock className="w-2.5 h-2.5" /> Dispatched
+                  </span>
+                )}
+
+                {/* Auto-scroll toggle */}
+                <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-mono text-[#908fa0] hover:text-[#d4e4fa] select-none">
+                  <input
+                    type="checkbox"
+                    checked={autoScrollLogs}
+                    onChange={(e) => setAutoScrollLogs(e.target.checked)}
+                    className="rounded border-[#1c2b3c] text-[#8083ff] focus:ring-0 bg-[#0d1c2d] cursor-pointer"
+                  />
+                  <span>Auto-scroll</span>
+                </label>
+
+                {/* Copy logs */}
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(logContent, 'all-logs')}
+                  className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-white transition-colors"
+                  title="Copy terminal logs"
+                >
+                  {copiedText === 'all-logs' ? (
+                    <Check className="w-3.5 h-3.5 text-[#4edea3]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
+                {/* Close */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogScanId(null);
+                    setLogScanData(null);
+                    setLogContent('');
+                  }}
+                  className="p-1.5 rounded hover:bg-[#1c2b3c] text-[#908fa0] hover:text-white transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Terminal Console View */}
+            <div className="flex-1 p-4 bg-[#050912] font-mono text-[11px] leading-relaxed overflow-y-auto max-h-[68vh] select-text">
+              {isLoadingLogs && !logContent ? (
+                <div className="flex items-center gap-2 text-[#908fa0] py-8 justify-center">
+                  <RefreshCw className="w-4 h-4 animate-spin text-[#8083ff]" />
+                  <span>Connecting to runner logstream...</span>
+                </div>
+              ) : !logContent ? (
+                <div className="text-[#908fa0] py-8 text-center italic">
+                  Awaiting engine execution logs... Scanner initializing container resources.
+                </div>
+              ) : (
+                <div className="space-y-0.5 whitespace-pre-wrap font-mono">
+                  {logContent.split('\n').map((line, idx) => {
+                    let color = 'text-[#c7c4d7]';
+                    if (line.includes('[INF]') || line.includes('[info]')) {
+                      color = 'text-[#60a5fa]';
+                    } else if (line.includes('[critical]')) {
+                      color = 'text-[#ef4444] font-bold';
+                    } else if (line.includes('[high]')) {
+                      color = 'text-[#f97316] font-bold';
+                    } else if (line.includes('[medium]')) {
+                      color = 'text-[#fbbf24]';
+                    } else if (line.includes('[low]')) {
+                      color = 'text-[#2dd4bf]';
+                    } else if (line.includes('[ERR]') || line.includes('ERR') || line.includes('Failed')) {
+                      color = 'text-[#f87171]';
+                    } else if (line.startsWith('[') && line.includes(']')) {
+                      color = 'text-[#a78bfa]';
+                    }
+
+                    return (
+                      <div key={idx} className={color}>
+                        {line}
+                      </div>
+                    );
+                  })}
+                  <div ref={terminalBottomRef} />
+                </div>
+              )}
+            </div>
+
+            {/* Footer telemetry */}
+            <div className="px-4 py-2 bg-[#090d16] border-t border-[#1c2b3c] flex items-center justify-between text-[10px] font-mono text-[#908fa0]">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#4edea3] animate-pulse" />
+                <span>Engine: Nuclei v3.3.7 • Sarif v2.1.0 • Rate: {logScanData?.rateLimit || 100} req/s</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span>Lines: {logContent ? logContent.split('\n').length : 0}</span>
+                <span>Buffer: {Math.round(logContent.length / 1024)} KB</span>
               </div>
             </div>
           </div>

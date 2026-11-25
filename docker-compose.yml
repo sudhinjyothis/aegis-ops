@@ -40,6 +40,7 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: postgresql://${POSTGRES_USER:-aegisops}:${POSTGRES_PASSWORD:-aegisops_secret_dev_pass}@aegisops-db:5432/${POSTGRES_DB:-aegisops}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://32.236.23.94}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-aegisops-super-secret-encryption-key-32b}
     depends_on:
       aegisops-db:
         condition: service_healthy
@@ -63,6 +64,8 @@ services:
       OPENGREP_BINARY_PATH: ${OPENGREP_BINARY_PATH:-/usr/local/bin/opengrep}
       CHECKOV_BINARY_PATH: ${CHECKOV_BINARY_PATH:-/usr/local/bin/checkov}
       NUCLEI_BINARY_PATH: ${NUCLEI_BINARY_PATH:-/usr/local/bin/nuclei}
+      KATANA_BINARY_PATH: ${KATANA_BINARY_PATH:-/usr/local/bin/katana}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-aegisops-super-secret-encryption-key-32b}
       SCANNER_WORK_DIR: ${SCANNER_WORK_DIR:-/tmp/aegisops-scans}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

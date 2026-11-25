@@ -13,6 +13,7 @@ export interface ScanOptions {
   targetUrl?: string; // Primarily for DAST (nuclei)
   config?: Record<string, unknown>;
   timeoutMs?: number;
+  onLog?: (chunk: string) => void;
 }
 
 export interface NormalizedFinding {
@@ -49,6 +50,7 @@ export interface ScanExecutionResult {
   reportPath: string;
   findings: NormalizedFinding[];
   rawSarifReport?: Record<string, unknown> | null;
+  crawledUrls?: string[];
   error?: string;
 }
 

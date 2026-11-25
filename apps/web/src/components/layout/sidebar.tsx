@@ -43,7 +43,7 @@ const navigation: NavItem[] = [
   { name: 'Findings', href: '/findings', icon: ShieldAlert },
   { name: 'Scan Jobs', href: '/jobs', icon: Radar },
   { name: 'SBOM Explorer', href: '/sbom', icon: Network },
-  { name: 'DAST Scanner', href: '/dast', icon: Flame, badge: 'Live', badgeColor: '#ffb4ab' },
+  { name: 'DAST Scanner', href: '/dast', icon: Flame, badge: 'Beta', badgeColor: 'bg-[#8083ff]/15 text-[#c0c1ff] border border-[#c0c1ff]/20' },
   { name: 'Reports', href: '/reports', icon: FileText },
   { name: 'Platform Settings', href: '/scanners', icon: Settings },
 ];

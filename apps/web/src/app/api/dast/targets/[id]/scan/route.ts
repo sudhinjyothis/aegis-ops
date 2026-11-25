@@ -22,7 +22,8 @@ export async function POST(
       return NextResponse.json({ success: false, error: 'DAST target not found' }, { status: 404 });
     }
 
-    const profile = (body.profile || target.profile || 'owasp') as any;
+    const profile = (body.profile || target.profile || 'web_app') as any;
+    const scanProfile = (body.scanProfile || target.scanProfile || 'fast') as any;
     const rateLimit = Number(body.rateLimit || target.rateLimit || 100);
 
     // 2. Create DAST scan record
@@ -33,6 +34,8 @@ export async function POST(
         projectId: target.projectId,
         targetUrl: target.targetUrl,
         profile,
+        scanProfile,
+        authType: target.authType || 'none',
         rateLimit,
         status: 'queued',
       })
@@ -54,7 +57,13 @@ export async function POST(
       targetId: target.id,
       targetUrl: target.targetUrl,
       profile,
+      scanProfile,
       rateLimit,
+      allowedDomains: target.allowedDomains || undefined,
+      crawlDepth: target.crawlDepth || 3,
+      excludeRegex: target.excludeRegex || 'logout|signout|destroy',
+      authType: target.authType || 'none',
+      encryptedAuthPayload: target.encryptedAuthPayload || undefined,
       authHeader: target.authHeader || undefined,
       cookie: target.cookie || undefined,
       customHeaders: (target.customHeaders as Record<string, string>) || undefined,

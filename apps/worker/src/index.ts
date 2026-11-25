@@ -26,16 +26,17 @@ async function runVersionCmd(binaryPath: string, args: string[]): Promise<string
   }
 }
 
-/** Collect installed versions for all 5 scanner engines. */
+/** Collect installed versions for all 6 scanner engines. */
 async function collectScannerVersions(): Promise<Record<string, string | null>> {
-  const [gitleaks, trivy, opengrep, checkov, nuclei] = await Promise.all([
+  const [gitleaks, trivy, opengrep, checkov, nuclei, katana] = await Promise.all([
     runVersionCmd('/usr/local/bin/gitleaks',  ['version']),
     runVersionCmd('/usr/local/bin/trivy',     ['--version']),
     runVersionCmd('/usr/local/bin/opengrep',  ['--version']),
     runVersionCmd('/usr/local/bin/checkov',   ['--version']),
     runVersionCmd('/usr/local/bin/nuclei',    ['-version']),
+    runVersionCmd('/usr/local/bin/katana',    ['-version']),
   ]);
-  return { gitleaks, trivy, opengrep, checkov, nuclei };
+  return { gitleaks, trivy, opengrep, checkov, nuclei, katana };
 }
 
 async function publishHeartbeat(

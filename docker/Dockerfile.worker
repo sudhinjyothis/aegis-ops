@@ -11,6 +11,9 @@ FROM aquasec/trivy:latest AS trivy
 # 3. Nuclei (DAST scanner)
 FROM projectdiscovery/nuclei:latest AS nuclei
 
+# 4. Katana (DAST crawler)
+FROM projectdiscovery/katana:latest AS katana
+
 # Worker Runtime Base
 FROM node:20-alpine AS base
 WORKDIR /app
@@ -30,11 +33,15 @@ RUN chmod +x /usr/local/bin/trivy
 COPY --from=nuclei /usr/local/bin/nuclei /usr/local/bin/nuclei
 RUN chmod +x /usr/local/bin/nuclei
 
-# 4. Download Opengrep standalone musllinux binary (SAST)
+# 4. Copy Katana binary
+COPY --from=katana /usr/local/bin/katana /usr/local/bin/katana
+RUN chmod +x /usr/local/bin/katana
+
+# 5. Download Opengrep standalone musllinux binary (SAST)
 RUN wget -q -O /usr/local/bin/opengrep https://github.com/opengrep/opengrep/releases/download/v1.33.1/opengrep_musllinux_x86 && \
     chmod +x /usr/local/bin/opengrep
 
-# 5. Install Checkov (IaC scanner)
+# 6. Install Checkov (IaC scanner)
 RUN pip install --no-cache-dir --break-system-packages checkov && \
     ln -sf /usr/bin/checkov /usr/local/bin/checkov
 
@@ -43,7 +50,11 @@ RUN /usr/local/bin/gitleaks version && \
     /usr/local/bin/trivy version && \
     /usr/local/bin/opengrep --version && \
     /usr/local/bin/nuclei -version && \
+    /usr/local/bin/katana -version && \
     /usr/local/bin/checkov --version
+
+# Pre-cache Nuclei vulnerability templates in image
+RUN /usr/local/bin/nuclei -update-templates || true
 
 # Prepare working directory for repo checkouts
 RUN mkdir -p /tmp/aegisops-scans && chmod 777 /tmp/aegisops-scans
@@ -68,6 +79,7 @@ ENV TRIVY_BINARY_PATH=/usr/local/bin/trivy
 ENV OPENGREP_BINARY_PATH=/usr/local/bin/opengrep
 ENV CHECKOV_BINARY_PATH=/usr/local/bin/checkov
 ENV NUCLEI_BINARY_PATH=/usr/local/bin/nuclei
+ENV KATANA_BINARY_PATH=/usr/local/bin/katana
 ENV SCANNER_WORK_DIR=/tmp/aegisops-scans
 
 COPY --from=deps /app/node_modules ./node_modules

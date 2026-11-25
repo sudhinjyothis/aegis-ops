@@ -187,4 +187,5 @@ export async function ensureDefaultAdminUser(): Promise<void> {
 
 export * from './schema';
 export * from './auth';
+export * from './crypto';
 export { schema };

@@ -8,7 +8,13 @@ export interface DastScanPayload {
   targetId: string;
   targetUrl: string;
   profile?: string;
+  scanProfile?: 'fast' | 'full-crawl';
   rateLimit?: number;
+  allowedDomains?: string;
+  crawlDepth?: number;
+  excludeRegex?: string;
+  authType?: string;
+  encryptedAuthPayload?: string;
   authHeader?: string;
   cookie?: string;
   customHeaders?: Record<string, string>;
@@ -20,8 +26,14 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
     scanId,
     targetId,
     targetUrl,
-    profile = 'owasp',
+    profile = 'web_app',
+    scanProfile = 'fast',
     rateLimit = 100,
+    allowedDomains,
+    crawlDepth = 3,
+    excludeRegex = 'logout|signout|destroy',
+    authType = 'none',
+    encryptedAuthPayload,
     authHeader,
     cookie,
     customHeaders,
@@ -29,15 +41,38 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
   } = payload;
 
   const startTime = Date.now();
-  console.log(`[DAST Worker] Starting DAST scan job ${scanId} for target "${targetUrl}" (profile: ${profile})...`);
+  console.log(`[DAST Worker] Starting DAST scan job ${scanId} for target "${targetUrl}" (profile: ${profile}, mode: ${scanProfile}, auth: ${authType})...`);
 
   try {
+    let accumulatedLogs = `[INF] Initializing AegisOps DAST scan runner for target "${targetUrl}"...\n[INF] Scan Profile: ${profile.toUpperCase()} • Mode: ${scanProfile.toUpperCase()} • Auth: ${authType.toUpperCase()}\n[INF] Engine: ProjectDiscovery Katana + Nuclei • Curated Template Suite\n`;
+    let lastFlushTime = Date.now();
+
+    const onLog = async (chunk: string) => {
+      accumulatedLogs += chunk;
+      console.log(`[DAST Worker ${scanId.slice(0, 8)}] ${chunk.trim()}`);
+
+      const now = Date.now();
+      if (now - lastFlushTime > 2000) {
+        lastFlushTime = now;
+        try {
+          await db
+            .update(schema.dastScans)
+            .set({
+              logs: accumulatedLogs.slice(-200000),
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.dastScans.id, scanId));
+        } catch {}
+      }
+    };
+
     // 1. Mark scan as running
     await db
       .update(schema.dastScans)
       .set({
         status: 'running',
         startedAt: new Date(),
+        logs: accumulatedLogs,
         updatedAt: new Date(),
       })
       .where(eq(schema.dastScans.id, scanId));
@@ -56,7 +91,7 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
       throw new Error('Nuclei DAST scanner engine is not registered or installed in worker.');
     }
 
-    // 3. Execute Nuclei scan
+    // 3. Execute Nuclei scan with real-time log callback
     const executionResult = await plugin.execute({
       projectId: projectId || 'dast-standalone',
       scanJobId: scanId,
@@ -65,16 +100,35 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
       config: {
         targetUrl,
         profile,
+        scanProfile,
         rateLimit,
+        allowedDomains,
+        crawlDepth,
+        excludeRegex,
+        authType,
+        encryptedAuthPayload,
         authHeader,
         cookie,
         customHeaders,
       },
-      timeoutMs: 600000, // 10 minutes max for DAST crawl
+      onLog,
+      timeoutMs: 1500000, // 25 minutes max for comprehensive crawling
     });
 
     const durationMs = Date.now() - startTime;
     const findings = executionResult.findings || [];
+    const crawledUrls = executionResult.crawledUrls || [];
+
+    if (executionResult.stdout && !accumulatedLogs.includes(executionResult.stdout)) {
+      accumulatedLogs += '\n' + executionResult.stdout;
+    }
+    if (executionResult.stderr) {
+      accumulatedLogs += '\n' + executionResult.stderr;
+    }
+    if (crawledUrls.length > 0) {
+      accumulatedLogs += `\n[INF] Discovered and audited ${crawledUrls.length} crawled attack surface links:\n${crawledUrls.map((u) => `  - ${u}`).join('\n')}\n`;
+    }
+    accumulatedLogs += `\n[INF] Scan execution completed in ${Math.round(durationMs / 1000)}s. Identified ${findings.length} findings across ${crawledUrls.length} links.\n`;
 
     // 4. Calculate severity distribution
     let criticalCount = 0;
@@ -140,6 +194,8 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
         mediumCount,
         lowCount,
         rawFindings: findings as any,
+        crawledUrls: crawledUrls as any,
+        logs: accumulatedLogs.slice(-200000),
         updatedAt: new Date(),
       })
       .where(eq(schema.dastScans.id, scanId));
@@ -158,12 +214,14 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
   } catch (error: any) {
     const errorMsg = error?.message || 'Unknown DAST scan execution error';
     console.error(`[DAST Worker] Scan job ${scanId} failed:`, errorMsg);
+    accumulatedLogs += `\n[ERR] Scan job failed: ${errorMsg}\n`;
 
     await db
       .update(schema.dastScans)
       .set({
         status: 'failed',
         errorMessage: errorMsg,
+        logs: accumulatedLogs.slice(-200000),
         completedAt: new Date(),
         durationMs: Date.now() - startTime,
         updatedAt: new Date(),

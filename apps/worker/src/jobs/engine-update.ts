@@ -114,6 +114,7 @@ const VERSION_FLAGS: Record<string, string> = {
   opengrep: '--version',
   checkov:  '--version',
   nuclei:   '-version',
+  katana:   '-version',
 };
 
 /** Recursively find an executable file with a given name in a directory */
@@ -250,6 +251,17 @@ export async function handleEngineUpdateJob(data: EngineUpdateJobData): Promise<
     });
     await updateTelemetryVersion(engineId, installedVersion);
     console.log(`[EngineUpdate] Successfully updated ${engineId} to v${installedVersion}`);
+
+    // If Nuclei is updated, pre-cache & refresh vulnerability templates
+    if (engineId === 'nuclei') {
+      try {
+        console.log('[EngineUpdate] Updating Nuclei vulnerability templates cache...');
+        await execFileAsync(binaryPath, ['-update-templates'], { timeout: 120000 });
+        console.log('[EngineUpdate] Nuclei vulnerability templates updated successfully.');
+      } catch (tmplErr: any) {
+        console.warn('[EngineUpdate] Warning: Nuclei template update encountered an issue:', tmplErr.message);
+      }
+    }
 
     // Clean up
     try { fs.unlinkSync(backupPath); } catch {}

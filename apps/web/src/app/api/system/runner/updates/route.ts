@@ -22,9 +22,10 @@ interface EngineUpdateInfo {
 const ENGINES = [
   { key: 'gitleaks',  name: 'Gitleaks',  binaryPath: '/usr/local/bin/gitleaks',  githubRepo: 'gitleaks/gitleaks',           assetPattern: /gitleaks_.*_linux_x64\.tar\.gz$/ },
   { key: 'trivy',     name: 'Trivy',     binaryPath: '/usr/local/bin/trivy',     githubRepo: 'aquasecurity/trivy',          assetPattern: /trivy_.*_Linux-64bit\.tar\.gz$/ },
-  { key: 'opengrep',  name: 'Opengrep',  binaryPath: '/usr/local/bin/opengrep',  githubRepo: 'opengrep/opengrep',           assetPattern: /opengrep_musllinux_x86$/ },
+  { key: 'opengrep',  name: 'Opengrep',  binaryPath: '/usr/local/bin/opengrep',  githubRepo: 'opengrep/opengrep',           assetPattern: /opengrep_linux_x86$/ },
   { key: 'checkov',   name: 'Checkov',   binaryPath: '/usr/local/bin/checkov',   githubRepo: 'bridgecrewio/checkov',        assetPattern: null },
   { key: 'nuclei',    name: 'Nuclei',    binaryPath: '/usr/local/bin/nuclei',    githubRepo: 'projectdiscovery/nuclei',     assetPattern: /nuclei_.*_linux_amd64\.zip$/ },
+  { key: 'katana',    name: 'Katana',    binaryPath: '/usr/local/bin/katana',    githubRepo: 'projectdiscovery/katana',     assetPattern: /katana_.*_linux_amd64\.zip$/ },
 ] as const;
 
 const GITHUB_CACHE_KEY = 'github_release_cache';
