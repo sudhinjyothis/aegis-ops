@@ -230,6 +230,19 @@ export class SarifNormalizer {
     const rawLevel = (level || rule?.defaultConfiguration?.level || '').toLowerCase();
     const tags = ((rule?.properties?.tags as string[]) || []).map((t) => t.toLowerCase());
 
+    if (toolId === 'zap') {
+      const risk = String(
+        rule?.properties?.risk ||
+          rule?.properties?.riskdesc ||
+          tags.find((t) => /^(high|medium|low|informational|info)$/.test(t)) ||
+          ''
+      ).toLowerCase();
+      if (risk.includes('high')) return 'HIGH';
+      if (risk.includes('medium')) return 'MEDIUM';
+      if (risk.includes('low')) return 'LOW';
+      if (risk.includes('informational') || risk.includes('info')) return 'INFO';
+    }
+
     if (tags.includes('critical') || tags.includes('security/critical')) {
       return 'CRITICAL';
     }

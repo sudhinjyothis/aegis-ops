@@ -44,7 +44,7 @@ export const SUPPORTED_SCANNER_TOOLS = [
   { id: 'trivy', code: 'TR', name: 'Trivy SCA & SBOM', domain: 'SCA' },
   { id: 'opengrep', code: 'OG', name: 'Opengrep SAST', domain: 'SAST' },
   { id: 'checkov', code: 'CK', name: 'Checkov IaC', domain: 'IaC' },
-  { id: 'nuclei', code: 'NC', name: 'Nuclei DAST', domain: 'DAST' },
+  { id: 'zap', code: 'ZP', name: 'OWASP ZAP', domain: 'DAST' },
 ] as const;
 
 export interface ProjectWithDetails {

@@ -4,7 +4,7 @@ import { TrivyPlugin } from './plugins/trivy';
 import { OpengrepPlugin } from './plugins/opengrep';
 import { CheckovPlugin } from './plugins/checkov';
 import { ContainerPlugin } from './plugins/container';
-import { NucleiPlugin } from './plugins/nuclei';
+import { ZapPlugin } from './plugins/zapPlugin';
 
 export class ScannerRegistry {
   private static plugins: Map<ToolId, ScannerPlugin> = new Map([
@@ -13,7 +13,7 @@ export class ScannerRegistry {
     ['opengrep', new OpengrepPlugin()],
     ['checkov', new CheckovPlugin()],
     ['container', new ContainerPlugin()],
-    ['nuclei', new NucleiPlugin()],
+    ['zap', new ZapPlugin()],
   ]);
 
   /**

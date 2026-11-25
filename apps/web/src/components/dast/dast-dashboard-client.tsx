@@ -337,7 +337,7 @@ export function DastDashboardClient({
         setScans((prev) => [data.data, ...prev]);
       }
 
-      showToast('DAST scan queued successfully. Nuclei runner dispatched.');
+      showToast('DAST scan queued successfully. OWASP ZAP runner dispatched.');
     } catch (err: any) {
       alert(`Error triggering DAST scan: ${err.message}`);
     } finally {
@@ -551,7 +551,7 @@ export function DastDashboardClient({
                 DAST Vulnerability Scanner
               </h1>
               <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#8083ff]/15 text-[#8083ff] border border-[#8083ff]/30 font-semibold">
-                Nuclei Engine v3.11
+                OWASP ZAP Engine
               </span>
             </div>
             <p className="text-xs text-[#908fa0] mt-0.5">
@@ -786,7 +786,7 @@ export function DastDashboardClient({
                     <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
                       <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#122131] text-[#8083ff] border border-[#8083ff]/30 font-semibold flex items-center gap-1">
                         <Zap className="w-2.5 h-2.5" />
-                        {target.scanProfile === 'full-crawl' ? `Katana Crawl (Depth: ${target.crawlDepth || 3})` : 'Fast Tech Scan'}
+                        {target.scanProfile === 'full-crawl' ? `ZAP Active Scan (Spider: ${target.crawlDepth || 3}m)` : 'ZAP Baseline Scan'}
                       </span>
 
                       {target.authType && target.authType !== 'none' ? (
@@ -955,7 +955,7 @@ export function DastDashboardClient({
                           <span>{formatProfileName(scan.profile)}</span>
                           <div className="flex items-center gap-1 font-mono text-[9px] text-[#908fa0] flex-wrap">
                             {scan.scanProfile === 'full-crawl' ? (
-                              <span className="text-[#8083ff] font-semibold">Katana Crawl</span>
+                              <span className="text-[#8083ff] font-semibold">ZAP Active</span>
                             ) : (
                               <span>Fast Scan</span>
                             )}
@@ -1880,7 +1880,7 @@ export function DastDashboardClient({
                       <div className="flex flex-col gap-1.5">
                         <div className="text-[11px] font-mono text-[#908fa0] flex items-center justify-between px-1">
                           <span>Showing {filteredLinks.length} of {selectedScan.crawledUrls.length} crawled links</span>
-                          <span className="text-[#4edea3]">Discovered by Katana spider</span>
+                          <span className="text-[#4edea3]">Discovered by OWASP ZAP</span>
                         </div>
                         {filteredLinks.map((url, idx) => (
                           <div

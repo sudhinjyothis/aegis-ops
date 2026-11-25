@@ -22,7 +22,7 @@ export default async function DashboardPage() {
     trivy: { enabledCount: 0, totalCount: 0 },
     checkov: { enabledCount: 0, totalCount: 0 },
     container: { enabledCount: 0, totalCount: 0 },
-    nuclei: { enabledCount: 0, totalCount: 0 },
+    zap: { enabledCount: 0, totalCount: 0 },
   };
 
   try {
@@ -73,7 +73,7 @@ export default async function DashboardPage() {
       trivy: { enabledCount: 0, totalCount: totalProjects },
       checkov: { enabledCount: 0, totalCount: totalProjects },
       container: { enabledCount: 0, totalCount: totalProjects },
-      nuclei: { enabledCount: 0, totalCount: totalProjects },
+      zap: { enabledCount: 0, totalCount: totalProjects },
     };
 
     const toolIntegrations = await db

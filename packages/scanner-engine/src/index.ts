@@ -6,7 +6,6 @@ export * from './plugins/trivy';
 export * from './plugins/opengrep';
 export * from './plugins/checkov';
 export * from './plugins/container';
-export * from './plugins/nuclei';
-export * from './plugins/dastPlugin';
+export * from './plugins/zapPlugin';
 export * from './registry';
 export * from './enrichers/license-enricher';

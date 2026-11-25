@@ -54,7 +54,7 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
   if (enabledModules.sca) allowedTools.push('trivy');
   if (enabledModules.secrets) allowedTools.push('gitleaks');
   if (enabledModules.container) allowedTools.push('container');
-  if (enabledModules.dast) allowedTools.push('nuclei');
+  if (enabledModules.dast) allowedTools.push('zap');
   if (enabledModules.checkov) allowedTools.push('checkov');
 
   // Fetch Project Metadata
@@ -152,7 +152,7 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
   const scaFindings = findings.filter((f) => f.toolId === 'trivy');
   const secretFindings = findings.filter((f) => f.toolId === 'gitleaks');
   const containerFindings = findings.filter((f) => f.toolId === 'container');
-  const dastFindings = findings.filter((f) => f.toolId === 'nuclei');
+  const dastFindings = findings.filter((f) => f.toolId === 'zap');
   const checkovFindings = findings.filter((f) => f.toolId === 'checkov');
 
   // Helper to count severities
@@ -354,7 +354,7 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
       id: 'dast',
       sectionNumber: `3.${activeSections.length + 1}`,
       title: 'Dynamic Application Security Testing (DAST)',
-      engine: 'Nuclei • Engine: [dast-cve-templates]',
+      engine: 'OWASP ZAP • Engine: [Automation Framework]',
       description: 'Active HTTP template probing was executed against the running target deployment to identify exposed endpoints, missing security headers, and misconfigurations.',
       findings: dastFindings,
     });
@@ -707,7 +707,7 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
                     <tr className={enabledModules.dast ? 'bg-white' : 'bg-[#f8fafc] text-[#64748b]'}>
                       <td className="py-1.5 px-3 font-semibold">DAST (Live Target)</td>
                       <td className="py-1.5 px-3 font-mono">
-                        Nuclei {allCrawledUrls.length > 0 ? `(${allCrawledUrls.length} crawled links)` : ''}
+                        OWASP ZAP {allCrawledUrls.length > 0 ? `(${allCrawledUrls.length} crawled links)` : ''}
                       </td>
                       <td className="py-1.5 px-3 font-mono text-[10px]">
                         [{enabledModules.dast ? 'Included' : 'Skipped'}]
@@ -762,7 +762,7 @@ export default async function FindingsPdfReportPage({ searchParams }: PageProps)
                 <div className="mt-3.5 border border-[#cbd5e1] rounded-sm p-2.5 bg-white">
                   <div className="text-[10px] font-bold uppercase font-mono text-[#051424] mb-1 flex items-center justify-between border-b border-[#f1f5f9] pb-1">
                     <span className="text-[#3d5afe]">DAST Crawled Attack Surface ({allCrawledUrls.length} links discovered)</span>
-                    <span className="text-[#64748b]">Engine: Katana Spider</span>
+                    <span className="text-[#64748b]">Engine: OWASP ZAP Spider</span>
                   </div>
                   <div className="max-h-[85px] overflow-hidden text-[9px] font-mono text-[#334155] space-y-0.5">
                     {allCrawledUrls.slice(0, 5).map((url, i) => (

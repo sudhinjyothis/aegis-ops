@@ -63,15 +63,31 @@ services:
       TRIVY_BINARY_PATH: ${TRIVY_BINARY_PATH:-/usr/local/bin/trivy}
       OPENGREP_BINARY_PATH: ${OPENGREP_BINARY_PATH:-/usr/local/bin/opengrep}
       CHECKOV_BINARY_PATH: ${CHECKOV_BINARY_PATH:-/usr/local/bin/checkov}
-      NUCLEI_BINARY_PATH: ${NUCLEI_BINARY_PATH:-/usr/local/bin/nuclei}
-      KATANA_BINARY_PATH: ${KATANA_BINARY_PATH:-/usr/local/bin/katana}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-aegisops-super-secret-encryption-key-32b}
       SCANNER_WORK_DIR: ${SCANNER_WORK_DIR:-/tmp/aegisops-scans}
+      SCAN_WORKSPACE_DIR: ${SCAN_WORKSPACE_DIR:-/tmp/scans}
+      ZAP_DAEMON_URL: ${ZAP_DAEMON_URL:-http://aegisops-zap:8090}
+      ZAP_API_KEY: ${ZAP_API_KEY:-aegisops-zap-api-key}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - scan_workspace:/tmp/scans
     depends_on:
       aegisops-db:
         condition: service_healthy
+
+  # ============================================================================
+  # 3b. DAST Engine: OWASP ZAP Daemon (Lightweight Protocol/API Mode)
+  # Runs unprivileged without Docker socket access; shares /tmp/scans with worker.
+  # ============================================================================
+  aegisops-zap:
+    image: ghcr.io/zaproxy/zaproxy:bare
+    container_name: aegisops-zap
+    restart: unless-stopped
+    command: zap.sh -daemon -host 0.0.0.0 -port 8090 -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true -config api.key=${ZAP_API_KEY:-aegisops-zap-api-key}
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx1536m
+    volumes:
+      - scan_workspace:/tmp/scans
 
   # ============================================================================
   # 4. Reverse Proxy: Nginx with HTTPS / SSL Termination
@@ -96,6 +112,8 @@ services:
 
 volumes:
   aegisops_pg_data:
+    driver: local
+  scan_workspace:
     driver: local
   aegisops_nginx_ssl:
     driver: local

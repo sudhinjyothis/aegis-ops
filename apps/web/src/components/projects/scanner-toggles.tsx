@@ -59,13 +59,13 @@ const TOOL_METADATA: Record<
     description: 'Scans Terraform, CloudFormation, Kubernetes, and Dockerfiles for infrastructure misconfigurations.',
     commandPreview: '/usr/local/bin/checkov -d <repo> --output sarif',
   },
-  nuclei: {
-    name: 'Nuclei',
+  zap: {
+    name: 'OWASP ZAP',
     category: 'DAST (Dynamic Testing)',
-    milestone: 'Milestone 5 (Stub)',
-    isActive: false,
-    description: 'Targeted DAST scanning using community vulnerability templates against live staging URLs.',
-    commandPreview: '/usr/local/bin/nuclei -target <url> -sarif-export <path>',
+    milestone: 'Milestone 5 (Active)',
+    isActive: true,
+    description: 'Lightweight protocol & API dynamic security testing powered by OWASP ZAP Automation Framework.',
+    commandPreview: 'ZAP Automation Framework -> /tmp/scans/<jobId>/zap-results.sarif',
   },
 };
 

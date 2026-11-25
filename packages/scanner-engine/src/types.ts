@@ -1,4 +1,4 @@
-export type ToolId = 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'container' | 'nuclei';
+export type ToolId = 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'container' | 'zap';
 
 export type ScannerCategory = 'secret' | 'sca' | 'sast' | 'iac' | 'container' | 'dast';
 
@@ -10,7 +10,7 @@ export interface ScanOptions {
   projectId: string;
   scanJobId: string;
   repoDir: string;
-  targetUrl?: string; // Primarily for DAST (nuclei)
+  targetUrl?: string; // Primarily for DAST (zap)
   config?: Record<string, unknown>;
   timeoutMs?: number;
   onLog?: (chunk: string) => void;

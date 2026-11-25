@@ -75,6 +75,15 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
     [containerIntegration]
   );
 
+  const zapIntegration = useMemo(
+    () => initialIntegrations.find((item) => item.toolId === 'zap'),
+    [initialIntegrations]
+  );
+  const zapConfig = useMemo(
+    () => ((zapIntegration?.config || {}) as Record<string, any>),
+    [zapIntegration]
+  );
+
   const initialMap = useMemo(() => {
     const map: Record<string, boolean> = {
       gitleaks: true,
@@ -82,6 +91,7 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       opengrep: false,
       checkov: false,
       container: false,
+      zap: false,
     };
     initialIntegrations.forEach((item) => {
       if (item.toolId === 'grype') {
@@ -129,6 +139,21 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       imageRepo: (containerConfig.imageRepo as string) || (containerConfig.imageTag as string) || '',
       skipBuildIfRepoSet: containerConfig.skipBuildIfRepoSet !== undefined ? Boolean(containerConfig.skipBuildIfRepoSet) : true,
     },
+    zap: {
+      enabled: initialMap.zap ?? false,
+      targetUrl: (zapConfig.targetUrl as string) || '',
+      zapScanMode: (zapConfig.zapScanMode as 'baseline' | 'traditional-active' | 'api') || 'traditional-active',
+      openApiUrl: (zapConfig.openApiUrl as string) || '',
+      maxSpiderDurationMins: Number(zapConfig.maxSpiderDurationMins || 3),
+      maxActiveScanDurationMins: Number(zapConfig.maxActiveScanDurationMins || 10),
+      excludeRegex: (zapConfig.excludeRegex as string) || '.*logout.*|.*signout.*',
+      authType: (zapConfig.authType as 'none' | 'bearertoken' | 'cookie' | 'header') || 'none',
+      hasStoredAuth: Boolean(zapConfig.hasStoredAuth),
+      token: '',
+      cookie: '',
+      headerName: '',
+      headerValue: '',
+    },
   });
 
   const [hasChanges, setHasChanges] = useState(false);
@@ -143,6 +168,7 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
     if (scanners.opengrep.enabled) count++;
     if (scanners.checkov.enabled) count++;
     if (scanners.container.enabled) count++;
+    if (scanners.zap.enabled) count++;
     return count;
   }, [scanners]);
 
@@ -153,6 +179,7 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
       `opengrep[${scanners.opengrep.enabled ? 'on' : 'off'}]`,
       `checkov[${scanners.checkov.enabled ? 'on' : 'off'}]`,
       `container[${scanners.container.enabled ? 'on' : 'off'}]`,
+      `zap[${scanners.zap.enabled ? 'on' : 'off'}]`,
     ];
     return `version: "1.8" | scanners: ${list.join(', ')}`;
   }, [scanners]);
@@ -160,15 +187,16 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
   // Coverage percentage
   const coveragePercent = useMemo(() => {
     let pct = 0;
-    if (scanners.gitleaks.enabled) pct += 35;
-    if (scanners.trivy.enabled) pct += 35;
+    if (scanners.gitleaks.enabled) pct += 30;
+    if (scanners.trivy.enabled) pct += 30;
     if (scanners.container.enabled) pct += 15;
     if (scanners.opengrep.enabled) pct += 10;
     if (scanners.checkov.enabled) pct += 5;
+    if (scanners.zap.enabled) pct += 10;
     return Math.min(100, pct);
   }, [scanners]);
 
-  const toggleScanner = (toolKey: 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'container') => {
+  const toggleScanner = (toolKey: 'gitleaks' | 'trivy' | 'opengrep' | 'checkov' | 'container' | 'zap') => {
     setScanners((prev) => ({
       ...prev,
       [toolKey]: {
@@ -246,6 +274,21 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
         imageRepo: (containerConfig.imageRepo as string) || (containerConfig.imageTag as string) || '',
         skipBuildIfRepoSet: containerConfig.skipBuildIfRepoSet !== undefined ? Boolean(containerConfig.skipBuildIfRepoSet) : true,
       },
+      zap: {
+        enabled: initialMap.zap ?? false,
+        targetUrl: (zapConfig.targetUrl as string) || '',
+        zapScanMode: (zapConfig.zapScanMode as 'baseline' | 'traditional-active' | 'api') || 'traditional-active',
+        openApiUrl: (zapConfig.openApiUrl as string) || '',
+        maxSpiderDurationMins: Number(zapConfig.maxSpiderDurationMins || 3),
+        maxActiveScanDurationMins: Number(zapConfig.maxActiveScanDurationMins || 10),
+        excludeRegex: (zapConfig.excludeRegex as string) || '.*logout.*|.*signout.*',
+        authType: (zapConfig.authType as 'none' | 'bearertoken' | 'cookie' | 'header') || 'none',
+        hasStoredAuth: Boolean(zapConfig.hasStoredAuth),
+        token: '',
+        cookie: '',
+        headerName: '',
+        headerValue: '',
+      },
     });
     setHasChanges(false);
   };
@@ -253,20 +296,66 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const toolKeys = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'container'] as const;
+      const toolKeys = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'container', 'zap'] as const;
       await Promise.all(
-        toolKeys.map((tool) =>
-          fetch(`/api/projects/${project.id}/integrations`, {
+        toolKeys.map((tool) => {
+          let payloadConfig: Record<string, any> = (scanners as any)[tool];
+          if (tool === 'zap') {
+            const z = scanners.zap;
+            const hasNewSecret =
+              (z.authType === 'bearertoken' && z.token.trim().length > 0) ||
+              (z.authType === 'cookie' && z.cookie.trim().length > 0) ||
+              (z.authType === 'header' && z.headerName.trim().length > 0);
+            payloadConfig = {
+              targetUrl: z.targetUrl.trim(),
+              zapScanMode: z.zapScanMode,
+              openApiUrl: z.openApiUrl.trim(),
+              maxSpiderDurationMins: Number(z.maxSpiderDurationMins || 3),
+              maxActiveScanDurationMins: Number(z.maxActiveScanDurationMins || 10),
+              excludeRegex: z.excludeRegex.trim() || '.*logout.*|.*signout.*',
+              authType: z.authType,
+              keepExistingAuth: z.authType !== 'none' && !hasNewSecret && z.hasStoredAuth,
+              token: z.authType === 'bearertoken' ? z.token.trim() : undefined,
+              cookie: z.authType === 'cookie' ? z.cookie.trim() : undefined,
+              headers:
+                z.authType === 'header' && z.headerName.trim()
+                  ? [{ key: z.headerName.trim(), value: z.headerValue }]
+                  : undefined,
+            };
+          }
+          return fetch(`/api/projects/${project.id}/integrations`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               toolId: tool,
               enabled: (scanners as any)[tool].enabled,
-              config: (scanners as any)[tool],
+              config: payloadConfig,
             }),
-          }).catch((err) => console.warn('Patch failed', err))
-        )
+          }).catch((err) => console.warn('Patch failed', err));
+        })
       );
+
+      if (
+        scanners.zap.authType !== 'none' &&
+        (scanners.zap.token.trim() || scanners.zap.cookie.trim() || scanners.zap.headerName.trim())
+      ) {
+        setScanners((prev) => ({
+          ...prev,
+          zap: {
+            ...prev.zap,
+            hasStoredAuth: true,
+            token: '',
+            cookie: '',
+            headerName: '',
+            headerValue: '',
+          },
+        }));
+      } else if (scanners.zap.authType === 'none') {
+        setScanners((prev) => ({
+          ...prev,
+          zap: { ...prev.zap, hasStoredAuth: false },
+        }));
+      }
 
       setHasChanges(false);
       setToastMessage(`Integration Policy applied to ${project.name}`);
@@ -1104,6 +1193,281 @@ export function ProjectSettingsClient({ project, initialIntegrations = [] }: Pro
               <Box className="w-3 h-3 text-[#8083ff]" /> Container &amp; OCI Security
             </span>
             <span className="text-[#908fa0]">Trivy Engine</span>
+          </div>
+        </div>
+
+        {/* CARD 6: OWASP ZAP (DAST) */}
+        <div
+          className={`flex flex-col justify-between rounded-lg bg-[#0d1c2d] border transition-colors ${
+            scanners.zap.enabled
+              ? 'border-[#1c2b3c] hover:border-[#8083ff]/40'
+              : 'border-[#1c2b3c]/60 opacity-75'
+          }`}
+        >
+          <div className="p-5 flex flex-col gap-4">
+            {/* Top Row */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-[#122131] border border-[#1c2b3c] flex items-center justify-center shrink-0">
+                  <Flame className="w-5 h-5 text-[#ffb4ab]" />
+                </div>
+                <div className="flex flex-col">
+                  <div className="flex items-center gap-2">
+                    <span className="font-sans text-[15px] font-bold text-[#d4e4fa]">OWASP ZAP (DAST)</span>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1c2b3c] text-[#908fa0]">
+                      v2.x
+                    </span>
+                  </div>
+                  {scanners.zap.enabled ? (
+                    <span className="font-mono text-[10px] text-[#4edea3] uppercase tracking-wider mt-0.5">
+                      ACTIVE
+                    </span>
+                  ) : (
+                    <span className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider mt-0.5">
+                      DISABLED
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => toggleScanner('zap')}
+                className={`w-10 h-5 rounded-full transition-colors relative flex items-center p-0.5 cursor-pointer ${
+                  scanners.zap.enabled ? 'bg-[#8083ff] shadow-[0_0_8px_rgba(99,102,241,0.5)]' : 'bg-[#273647]'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full transition-transform ${
+                    scanners.zap.enabled ? 'translate-x-5 bg-[#0d0096]' : 'translate-x-0 bg-[#908fa0]'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Settings Body */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                  Target Base URL
+                </label>
+                <input
+                  type="url"
+                  value={scanners.zap.targetUrl}
+                  onChange={(e) => {
+                    setScanners((prev) => ({
+                      ...prev,
+                      zap: { ...prev.zap, targetUrl: e.target.value },
+                    }));
+                    setHasChanges(true);
+                  }}
+                  placeholder="https://staging.example.com"
+                  className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                  Scan Mode
+                </label>
+                <select
+                  value={scanners.zap.zapScanMode}
+                  onChange={(e) => {
+                    setScanners((prev) => ({
+                      ...prev,
+                      zap: { ...prev.zap, zapScanMode: e.target.value as 'baseline' | 'traditional-active' | 'api' },
+                    }));
+                    setHasChanges(true);
+                  }}
+                  className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-sans text-[12px] focus:outline-none focus:border-[#8083ff]"
+                >
+                  <option value="baseline">Baseline Passive Scan</option>
+                  <option value="traditional-active">Traditional Spider + Active Scan</option>
+                  <option value="api">OpenAPI / Swagger Scan</option>
+                </select>
+              </div>
+
+              {scanners.zap.zapScanMode === 'api' && (
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                    OpenAPI Spec URL
+                  </label>
+                  <input
+                    type="url"
+                    value={scanners.zap.openApiUrl}
+                    onChange={(e) => {
+                      setScanners((prev) => ({
+                        ...prev,
+                        zap: { ...prev.zap, openApiUrl: e.target.value },
+                      }));
+                      setHasChanges(true);
+                    }}
+                    placeholder="https://staging.example.com/openapi.json"
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                    Max Spider (mins)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={scanners.zap.maxSpiderDurationMins}
+                    onChange={(e) => {
+                      setScanners((prev) => ({
+                        ...prev,
+                        zap: { ...prev.zap, maxSpiderDurationMins: Number(e.target.value || 3) },
+                      }));
+                      setHasChanges(true);
+                    }}
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                    Max Active (mins)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={scanners.zap.maxActiveScanDurationMins}
+                    onChange={(e) => {
+                      setScanners((prev) => ({
+                        ...prev,
+                        zap: { ...prev.zap, maxActiveScanDurationMins: Number(e.target.value || 10) },
+                      }));
+                      setHasChanges(true);
+                    }}
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                  Excluded Path Regex
+                </label>
+                <input
+                  type="text"
+                  value={scanners.zap.excludeRegex}
+                  onChange={(e) => {
+                    setScanners((prev) => ({
+                      ...prev,
+                      zap: { ...prev.zap, excludeRegex: e.target.value },
+                    }));
+                    setHasChanges(true);
+                  }}
+                  placeholder=".*logout.*|.*signout.*"
+                  className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-mono text-[10px] text-[#908fa0] uppercase tracking-wider">
+                    Authentication Config
+                  </label>
+                  {scanners.zap.hasStoredAuth && scanners.zap.authType !== 'none' && (
+                    <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#00885d]/20 text-[#4edea3] border border-[#4edea3]/30 flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" /> Auth Configured (Encrypted)
+                    </span>
+                  )}
+                </div>
+                <select
+                  value={scanners.zap.authType}
+                  onChange={(e) => {
+                    setScanners((prev) => ({
+                      ...prev,
+                      zap: { ...prev.zap, authType: e.target.value as 'none' | 'bearertoken' | 'cookie' | 'header' },
+                    }));
+                    setHasChanges(true);
+                  }}
+                  className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-sans text-[12px] focus:outline-none focus:border-[#8083ff]"
+                >
+                  <option value="none">None</option>
+                  <option value="bearertoken">Bearer Token</option>
+                  <option value="cookie">Session Cookie</option>
+                  <option value="header">Custom Header</option>
+                </select>
+
+                {scanners.zap.authType === 'bearertoken' && (
+                  <input
+                    type="password"
+                    value={scanners.zap.token}
+                    onChange={(e) => {
+                      setScanners((prev) => ({
+                        ...prev,
+                        zap: { ...prev.zap, token: e.target.value },
+                      }));
+                      setHasChanges(true);
+                    }}
+                    placeholder={scanners.zap.hasStoredAuth ? '•••••••• (leave blank to keep)' : 'Paste Bearer JWT / token'}
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                  />
+                )}
+
+                {scanners.zap.authType === 'cookie' && (
+                  <input
+                    type="password"
+                    value={scanners.zap.cookie}
+                    onChange={(e) => {
+                      setScanners((prev) => ({
+                        ...prev,
+                        zap: { ...prev.zap, cookie: e.target.value },
+                      }));
+                      setHasChanges(true);
+                    }}
+                    placeholder={scanners.zap.hasStoredAuth ? '•••••••• (leave blank to keep)' : 'SESSIONID=abc123; csrftoken=xyz'}
+                    className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                  />
+                )}
+
+                {scanners.zap.authType === 'header' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={scanners.zap.headerName}
+                      onChange={(e) => {
+                        setScanners((prev) => ({
+                          ...prev,
+                          zap: { ...prev.zap, headerName: e.target.value },
+                        }));
+                        setHasChanges(true);
+                      }}
+                      placeholder="X-API-Key"
+                      className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                    />
+                    <input
+                      type="password"
+                      value={scanners.zap.headerValue}
+                      onChange={(e) => {
+                        setScanners((prev) => ({
+                          ...prev,
+                          zap: { ...prev.zap, headerValue: e.target.value },
+                        }));
+                        setHasChanges(true);
+                      }}
+                      placeholder={scanners.zap.hasStoredAuth ? '••••••••' : 'Secret value'}
+                      className="bg-[#010f1f] border border-[#1c2b3c] rounded px-2.5 py-1.5 text-[#d4e4fa] font-mono text-[11px] focus:outline-none focus:border-[#8083ff]"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="px-4 py-2 bg-[#010f1f] border-t border-[#1c2b3c] flex items-center justify-between font-mono text-[11px] text-[#908fa0]">
+            <span className="flex items-center gap-1 text-[#c7c4d7]">
+              <Globe className="w-3 h-3 text-[#ffb4ab]" /> Protocol &amp; API DAST
+            </span>
+            <span className="text-[#908fa0]">OWASP ZAP Engine</span>
           </div>
         </div>
       </div>

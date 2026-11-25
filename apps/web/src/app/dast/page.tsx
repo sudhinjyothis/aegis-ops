@@ -76,7 +76,7 @@ export default async function DastPage() {
     <div className="flex flex-col min-h-screen bg-[#051424]">
       <Header
         title="DAST Dynamic Scanner"
-        subtitle="Black-box Web Application & API vulnerability scanning powered by Nuclei OAST engine"
+        subtitle="Black-box Web Application & API vulnerability scanning powered by OWASP ZAP (Protocol & API Mode)"
       />
       <main className="flex-1 p-6 max-w-7xl w-full mx-auto">
         <DastDashboardClient

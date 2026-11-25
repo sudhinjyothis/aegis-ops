@@ -15,7 +15,7 @@ export async function GET(
 
     // Redact sensitive secrets from responses: never return plaintext or raw encrypted tokens
     const sanitizedIntegrations = integrations.map((item) => {
-      if (item.toolId === 'nuclei' && item.config) {
+      if (item.toolId === 'zap' && item.config) {
         const conf = { ...(item.config as Record<string, any>) };
         const hasAuth = Boolean(conf.encryptedAuthPayload && conf.encryptedAuthPayload.trim().length > 0);
         conf.hasStoredAuth = hasAuth;
@@ -52,15 +52,15 @@ export async function PATCH(
 
     let finalConfig: Record<string, any> = { ...(config || {}) };
 
-    // Process DAST (Nuclei) Authentication configuration & encryption
-    if (toolId === 'nuclei') {
+    // Process DAST (OWASP ZAP) Authentication configuration & encryption
+    if (toolId === 'zap') {
       const authType = finalConfig.authType || 'none';
 
       // Find existing integration to preserve encryptedAuthPayload if requested
       const existing = await db.query.projectIntegrations.findFirst({
         where: and(
           eq(schema.projectIntegrations.projectId, params.id),
-          eq(schema.projectIntegrations.toolId, 'nuclei')
+          eq(schema.projectIntegrations.toolId, 'zap')
         ),
       });
       const existingConfig = (existing?.config || {}) as Record<string, any>;
@@ -70,28 +70,20 @@ export async function PATCH(
       } else if (finalConfig.keepExistingAuth) {
         finalConfig.encryptedAuthPayload = existingConfig.encryptedAuthPayload || null;
       } else {
-        // Construct auth payload object from incoming fields
         let authPayloadToEncrypt: Record<string, any> | null = null;
 
         if (finalConfig.authPayload && typeof finalConfig.authPayload === 'object') {
           authPayloadToEncrypt = finalConfig.authPayload;
         } else if (authType === 'bearertoken' && finalConfig.token) {
-          authPayloadToEncrypt = { token: finalConfig.token.trim() };
-        } else if (authType === 'cookie' && finalConfig.cookies) {
-          authPayloadToEncrypt = { cookies: finalConfig.cookies };
-        } else if (authType === 'header' && finalConfig.headers) {
-          authPayloadToEncrypt = { headers: finalConfig.headers };
-        } else if (authType === 'basicauth' && (finalConfig.username || finalConfig.password)) {
-          authPayloadToEncrypt = {
-            username: (finalConfig.username || '').trim(),
-            password: (finalConfig.password || '').trim(),
-          };
-        } else if (authType === 'dynamic' && (finalConfig.dynamicTemplateYaml || finalConfig.variables)) {
-          authPayloadToEncrypt = {
-            templateType: finalConfig.templateType || 'http',
-            dynamicTemplateYaml: finalConfig.dynamicTemplateYaml || '',
-            variables: finalConfig.variables || {},
-          };
+          authPayloadToEncrypt = { token: String(finalConfig.token).trim() };
+        } else if (authType === 'cookie' && (finalConfig.cookies || finalConfig.cookie)) {
+          authPayloadToEncrypt = finalConfig.cookies
+            ? { cookies: finalConfig.cookies }
+            : { cookie: String(finalConfig.cookie).trim() };
+        } else if (authType === 'header' && (finalConfig.headers || finalConfig.customHeaders)) {
+          authPayloadToEncrypt = finalConfig.headers
+            ? { headers: finalConfig.headers }
+            : { customHeaders: finalConfig.customHeaders };
         }
 
         if (authPayloadToEncrypt) {
@@ -104,8 +96,10 @@ export async function PATCH(
       // Strictly scrub plaintext tokens/secrets from the object before database write
       delete finalConfig.token;
       delete finalConfig.password;
+      delete finalConfig.cookie;
       delete finalConfig.cookies;
       delete finalConfig.headers;
+      delete finalConfig.customHeaders;
       delete finalConfig.username;
       delete finalConfig.dynamicTemplateYaml;
       delete finalConfig.variables;

@@ -4,7 +4,7 @@ import PgBoss from 'pg-boss';
 
 export const dynamic = 'force-dynamic';
 
-const VALID_ENGINE_IDS = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'nuclei', 'katana'] as const;
+const VALID_ENGINE_IDS = ['gitleaks', 'trivy', 'opengrep', 'checkov'] as const;
 type EngineId = (typeof VALID_ENGINE_IDS)[number];
 
 const ENGINE_BINARY_PATHS: Record<EngineId, string> = {
@@ -12,8 +12,6 @@ const ENGINE_BINARY_PATHS: Record<EngineId, string> = {
   trivy:     '/usr/local/bin/trivy',
   opengrep:  '/usr/local/bin/opengrep',
   checkov:   '/usr/local/bin/checkov',
-  nuclei:    '/usr/local/bin/nuclei',
-  katana:    '/usr/local/bin/katana',
 };
 
 const ENGINE_UPDATE_QUEUE = 'engine-update';

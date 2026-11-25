@@ -28,7 +28,7 @@ const MODULE_TO_TOOLS: Record<string, SupportedTool[]> = {
   sca: ['trivy'],
   secrets: ['gitleaks'],
   container: ['container'],
-  dast: ['nuclei'],
+  dast: ['zap'],
   checkov: ['checkov'],
   iac: ['checkov'],
 };
@@ -38,7 +38,7 @@ const TOOL_DOMAIN_LABELS: Record<string, { domain: string; engine: string }> = {
   trivy: { domain: 'SCA (Dependencies)', engine: 'Trivy FS' },
   gitleaks: { domain: 'Secrets Detection', engine: 'Gitleaks' },
   container: { domain: 'Container Image Scan', engine: 'Trivy Image' },
-  nuclei: { domain: 'DAST (Live Target)', engine: 'Nuclei' },
+  zap: { domain: 'DAST (Live Target)', engine: 'OWASP ZAP' },
   checkov: { domain: 'IaC Policy', engine: 'Checkov' },
 };
 

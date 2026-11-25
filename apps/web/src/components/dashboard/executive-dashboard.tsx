@@ -101,12 +101,12 @@ export function ExecutiveDashboard({ data }: { data: DashboardMetricData }) {
       total: projectCount,
     },
     {
-      id: 'nuclei',
+      id: 'zap',
       name: 'DAST / Dynamic Probing',
-      version: 'Nuclei v3.1',
+      version: 'OWASP ZAP',
       icon: Globe,
       color: '#ffb4ab',
-      enabled: data.toolCoverage?.nuclei?.enabledCount || 0,
+      enabled: data.toolCoverage?.zap?.enabledCount || 0,
       total: projectCount,
     },
   ], [data.toolCoverage, projectCount]);

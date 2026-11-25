@@ -2,28 +2,24 @@ import { pgTable, text, boolean, jsonb, timestamp, uuid, uniqueIndex } from 'dri
 import { relations } from 'drizzle-orm';
 import { projects } from './projects';
 
-export const SUPPORTED_TOOLS = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'container', 'nuclei'] as const;
+export const SUPPORTED_TOOLS = ['gitleaks', 'trivy', 'opengrep', 'checkov', 'container', 'zap'] as const;
 export type SupportedTool = typeof SUPPORTED_TOOLS[number];
 
-export type DastAuthType = 'none' | 'bearertoken' | 'cookie' | 'header' | 'basicauth' | 'dynamic';
-export type DastScanProfile = 'fast' | 'full-crawl';
+export type DastAuthType = 'none' | 'bearertoken' | 'cookie' | 'header';
+export type ZapScanMode = 'baseline' | 'traditional-active' | 'api';
 
 export interface DastAuthConfig {
   token?: string;
   cookies?: Array<{ key: string; value: string }>;
   headers?: Array<{ key: string; value: string }>;
-  username?: string;
-  password?: string;
-  templateType?: string;
-  dynamicTemplateYaml?: string;
-  variables?: Record<string, string>;
 }
 
 export interface DastIntegrationConfig {
   targetUrl?: string;
-  allowedDomains?: string[];
-  scanProfile?: DastScanProfile;
-  crawlDepth?: number;
+  zapScanMode?: ZapScanMode;
+  openApiUrl?: string;
+  maxSpiderDurationMins?: number;
+  maxActiveScanDurationMins?: number;
   excludeRegex?: string;
   authType?: DastAuthType;
   encryptedAuthPayload?: string | null;

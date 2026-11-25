@@ -180,10 +180,10 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
 
     // 5. Execute scanner plugin
     console.log(`[Worker] Executing scanner plugin: ${plugin.name}...`);
-    const dastTargetUrl = toolId === 'nuclei' ? (integration?.config as any)?.targetUrl : undefined;
-    if (toolId === 'nuclei' && !dastTargetUrl) {
+    const dastTargetUrl = toolId === 'zap' ? (integration?.config as any)?.targetUrl : undefined;
+    if (toolId === 'zap' && !dastTargetUrl) {
       throw new Error(
-        'DAST (Nuclei) scan failed: No Target Staging/Production URL is configured in Repository Settings.'
+        'DAST (OWASP ZAP) scan failed: No Target Staging/Production URL is configured in Repository Settings.'
       );
     }
 
@@ -196,7 +196,7 @@ export async function handleScanJob(payload: ScanJobPayload): Promise<void> {
         ...(integration?.config || {}),
         targetImageTag,
       },
-      timeoutMs: toolId === 'nuclei' ? 900000 : 300000,
+      timeoutMs: toolId === 'zap' ? 1200000 : 300000,
     });
 
     if (!executionResult.success) {

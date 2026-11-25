@@ -9,6 +9,10 @@ export interface DastScanPayload {
   targetUrl: string;
   profile?: string;
   scanProfile?: 'fast' | 'full-crawl';
+  zapScanMode?: 'baseline' | 'traditional-active' | 'api';
+  openApiUrl?: string;
+  maxSpiderDurationMins?: number;
+  maxActiveScanDurationMins?: number;
   rateLimit?: number;
   allowedDomains?: string;
   crawlDepth?: number;
@@ -28,10 +32,14 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
     targetUrl,
     profile = 'web_app',
     scanProfile = 'fast',
+    zapScanMode,
+    openApiUrl,
+    maxSpiderDurationMins = 3,
+    maxActiveScanDurationMins = 10,
     rateLimit = 100,
     allowedDomains,
     crawlDepth = 3,
-    excludeRegex = 'logout|signout|destroy',
+    excludeRegex = '.*logout.*|.*signout.*|.*destroy.*',
     authType = 'none',
     encryptedAuthPayload,
     authHeader,
@@ -40,11 +48,14 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
     projectId,
   } = payload;
 
+  const effectiveZapMode =
+    zapScanMode || (scanProfile === 'fast' ? 'baseline' : 'traditional-active');
+
   const startTime = Date.now();
-  console.log(`[DAST Worker] Starting DAST scan job ${scanId} for target "${targetUrl}" (profile: ${profile}, mode: ${scanProfile}, auth: ${authType})...`);
+  console.log(`[DAST Worker] Starting OWASP ZAP DAST scan job ${scanId} for target "${targetUrl}" (mode: ${effectiveZapMode}, auth: ${authType})...`);
 
   try {
-    let accumulatedLogs = `[INF] Initializing AegisOps DAST scan runner for target "${targetUrl}"...\n[INF] Scan Profile: ${profile.toUpperCase()} • Mode: ${scanProfile.toUpperCase()} • Auth: ${authType.toUpperCase()}\n[INF] Engine: ProjectDiscovery Katana + Nuclei • Curated Template Suite\n`;
+    let accumulatedLogs = `[INF] Initializing AegisOps OWASP ZAP DAST runner for target "${targetUrl}"...\n[INF] Mode: ${effectiveZapMode.toUpperCase()} • Auth: ${authType.toUpperCase()}\n[INF] Engine: OWASP ZAP Automation Framework (Lightweight Protocol/API Mode)\n`;
     let lastFlushTime = Date.now();
 
     const onLog = async (chunk: string) => {
@@ -85,13 +96,13 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
       })
       .where(eq(schema.dastTargets.id, targetId));
 
-    // 2. Resolve Nuclei plugin
-    const plugin = ScannerRegistry.get('nuclei');
+    // 2. Resolve OWASP ZAP plugin
+    const plugin = ScannerRegistry.get('zap');
     if (!plugin) {
-      throw new Error('Nuclei DAST scanner engine is not registered or installed in worker.');
+      throw new Error('OWASP ZAP DAST scanner engine is not registered in worker.');
     }
 
-    // 3. Execute Nuclei scan with real-time log callback
+    // 3. Execute OWASP ZAP scan with real-time log callback
     const executionResult = await plugin.execute({
       projectId: projectId || 'dast-standalone',
       scanJobId: scanId,
@@ -101,6 +112,10 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
         targetUrl,
         profile,
         scanProfile,
+        zapScanMode: effectiveZapMode,
+        openApiUrl,
+        maxSpiderDurationMins,
+        maxActiveScanDurationMins,
         rateLimit,
         allowedDomains,
         crawlDepth,
@@ -112,7 +127,7 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
         customHeaders,
       },
       onLog,
-      timeoutMs: 1500000, // 25 minutes max for comprehensive crawling
+      timeoutMs: (maxSpiderDurationMins + maxActiveScanDurationMins + 5) * 60 * 1000,
     });
 
     const durationMs = Date.now() - startTime;
@@ -145,7 +160,7 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
     }
 
     console.log(
-      `[DAST Worker] Nuclei scan finished in ${durationMs}ms with ${findings.length} findings (Crit: ${criticalCount}, High: ${highCount}, Med: ${mediumCount}, Low: ${lowCount}).`
+      `[DAST Worker] OWASP ZAP scan finished in ${durationMs}ms with ${findings.length} findings (Crit: ${criticalCount}, High: ${highCount}, Med: ${mediumCount}, Low: ${lowCount}).`
     );
 
     // 5. If associated with a registered project, upsert into global findings table
@@ -155,7 +170,7 @@ export async function handleDastScanJob(payload: DastScanPayload): Promise<void>
           projectId,
           scanId,
           findings.map((f) => ({
-            toolId: 'nuclei',
+            toolId: 'zap',
             ruleId: f.ruleId,
             ruleName: f.ruleName,
             severity: f.severity,

@@ -522,8 +522,7 @@ export function PlatformSettingsClient() {
               { key: 'trivy',     name: 'Trivy',     domain: 'SCA & Vulnerabilities', icon: Layers,         binaryPath: '/usr/local/bin/trivy' },
               { key: 'opengrep',  name: 'Opengrep',  domain: 'SAST Static Analysis',  icon: Code,           binaryPath: '/usr/local/bin/opengrep' },
               { key: 'checkov',   name: 'Checkov',   domain: 'IaC Configuration',     icon: CloudLightning, binaryPath: '/usr/local/bin/checkov' },
-              { key: 'nuclei',    name: 'Nuclei',    domain: 'DAST Engine',           icon: Flame,          binaryPath: '/usr/local/bin/nuclei' },
-              { key: 'katana',    name: 'Katana',    domain: 'DAST Crawler',          icon: Globe,          binaryPath: '/usr/local/bin/katana' },
+              { key: 'zap',       name: 'OWASP ZAP', domain: 'DAST Engine',           icon: Flame,          binaryPath: 'http://aegisops-zap:8090' },
             ];
 
             const scanners = runnerTelemetry?.scanners ?? {};
